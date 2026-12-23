@@ -179,6 +179,14 @@ Events:    2, 4 lost
                           command="info")
         self.assertIn("Events:    3, 3 lost, 4 lost before the recording started\n", r.stdout)
 
+    def test_info_duration_starts_with_the_recording(self):
+        early, late = record(None, (0, 0, 1, 0)), record(1, (5_000_000, 0, 1, 0),
+                                                         (7_000_000, 0, 1, 0))
+        for chunks, seconds in (([early, late], "2.000"), ([late], "2.000"),
+                                ([record(None, (0, 0, 1, 0), (3_000_000, 0, 1, 0))], "3.000")):
+            r = self.run_tool(self.capture(*chunks), command="info")
+            self.assertIn(f"Duration:  {seconds} s\n", r.stdout)
+
     def test_info_of_program(self):
         r = self.run_tool(os.environ["FTR_STREAM"], command="info")
         self.assertEqual((r.returncode, r.stderr), (0, ""))

@@ -121,20 +121,20 @@ def program_info(elf):
 
 
 def capture_info(cap):
-    counts, ticks, lost, before = collections.Counter(), 0, 0, 0
+    counts, start, ticks, lost, before = collections.Counter(), 0, 0, 0, 0
     live = False
     for ns, ticks, kind, ident, value in cap.records():
         if ident != chrome.ID_CONTROL:
             counts[ident] += 1
             if ns is not None and not live:
-                live, before, lost = True, lost, 0
+                live, start, before, lost = True, ticks, lost, 0
         elif kind == chrome.MARK:
             lost += value
     for key in ("program", "core", "recorded"):
         if key in cap.info:
             print(f"{key.capitalize() + ':':<10} {cap.info[key]}")
     print(f"Clock:     {cap.clock / 1e6:g} MHz")
-    print(f"Duration:  {ticks / cap.clock:.3f} s")
+    print(f"Duration:  {(ticks - start) / cap.clock:.3f} s")
     print(f"Events:    {counts.total()}, {lost} lost"
           + (f", {before} lost before the recording started" if before else ""))
     if cap.events or counts:
