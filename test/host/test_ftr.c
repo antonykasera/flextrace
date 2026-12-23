@@ -179,7 +179,7 @@ void test_lost(void) {
   }
   ASSERT_EQ(drain(e, 1), 1);
   ASSERT_EQ(e[0].event, event(0, 0, 0));
-  ftr_mark(5); /* dropped, because the lost count also needs room */
+  ftr_mark(5);
   ASSERT_EQ(drain(e, 4), 2);
   ASSERT_EQ(e[1].event, event(0, 2, 0));
   clock_now = 50;

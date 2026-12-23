@@ -29,7 +29,6 @@ extern unsigned checks_failed;
     }                                                                          \
   } while (0)
 
-/* passes when stmt fails an FTR_ASSERT */
 #define ASSERT_TRAPS(stmt)                                                     \
   do {                                                                         \
     jmp_buf _j;                                                                \

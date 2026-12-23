@@ -20,7 +20,7 @@
 _Static_assert(FTR_QUEUES >= 1 && FTR_QUEUES <= 0xFF,
                "FTR_QUEUES out of range");
 
-#define TYPE (FTR_QUEUE_NAME - 1U) /* the last byte of an entry */
+#define TYPE (FTR_QUEUE_NAME - 1U)
 
 FTR_PROBE_DATA _Alignas(4) char ftr_queue_names[FTR_QUEUES][FTR_QUEUE_NAME];
 

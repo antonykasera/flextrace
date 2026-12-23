@@ -70,7 +70,7 @@ static uint32_t put(uint32_t mask, uint32_t wr, uint32_t time, uint32_t event) {
   return next;
 }
 
-/* upper is the first record of a 32-bit sample, and 0 for other events */
+/* upper is 0 except for 32-bit samples */
 FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
   uint32_t key = ftr_lock();
   uint32_t mask = ftr_info.mask;

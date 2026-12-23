@@ -16,9 +16,9 @@ static uint32_t reg_read(uint32_t addr);
 
 #define PERIOD 1000U
 
-static uint32_t cycles;  /* true time */
-static uint32_t entered; /* interrupts whose handler has started */
-static uint32_t step;    /* cycles per register read */
+static uint32_t cycles;
+static uint32_t entered;
+static uint32_t step;
 
 static uint32_t reg_read(uint32_t addr) {
   cycles += step;

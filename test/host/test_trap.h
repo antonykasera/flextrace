@@ -11,7 +11,6 @@
 
 #include <setjmp.h>
 
-/* set while ASSERT_TRAPS runs */
 extern jmp_buf *test_trap_at;
 
 _Noreturn void test_trap(const char *file, int line);

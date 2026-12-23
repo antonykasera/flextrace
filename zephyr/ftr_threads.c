@@ -2,8 +2,6 @@
  * @file ftr_threads.c
  * @brief Records the threads and interrupts of Zephyr
  *
- * Implements the callbacks of CONFIG_TRACING_USER.
- *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -38,8 +36,7 @@ static uint32_t find(const struct k_thread *thread) {
   return 0U;
 }
 
-/* On Cortex-M the kernel does not report the creation of main and idle, which
- * get their number here. */
+/* The kernel does not report the creation of main and idle. */
 static uint32_t number(struct k_thread *thread) {
   uint32_t task = find(thread);
   if (task == 0U) {

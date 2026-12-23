@@ -103,14 +103,12 @@ static void clock_72mhz(void) {
   }
 }
 
-/* The handler calls the kernel, which requires a priority value of at least
- * configMAX_SYSCALL_INTERRUPT_PRIORITY. */
 static void timer_start(void) {
   RCC_APB1ENR |= 1U;
   TIM2_PSC = configCPU_CLOCK_HZ / 1000000U - 1U;
   TIM2_ARR = 999U; /* 1 ms */
   TIM2_DIER = 1U;
-  NVIC_IPR7 = 0x60U;
+  NVIC_IPR7 = 0x60U; /* below configMAX_SYSCALL_INTERRUPT_PRIORITY */
   NVIC_ISER0 = 1UL << TIM2_IRQ;
   TIM2_CR1 = 1U;
 }

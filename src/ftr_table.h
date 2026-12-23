@@ -12,8 +12,7 @@
 #include "ftr.h"
 #include "ftr_port.h"
 
-/* Return a free number from 1 to count, or 0. The search starts after the last
- * number given out, which delays the reuse of one that is still in the trace. */
+/* Starting after the last number delays the reuse of a number. */
 static inline uint32_t ftr_table_take(uint8_t *taken, uint32_t *next,
                                       uint32_t count) {
   uint32_t number = 0U;
@@ -32,7 +31,6 @@ static inline uint32_t ftr_table_take(uint8_t *taken, uint32_t *next,
   return number;
 }
 
-/* Copy a name, cut and filled with zeros to size bytes. */
 static inline void ftr_table_name(char *to, const char *name, uint32_t size) {
   for (uint32_t i = 0; i < size; i++) {
     to[i] = i + 1U < size ? *name : '\0';
