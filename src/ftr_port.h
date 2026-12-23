@@ -56,7 +56,7 @@ FTR_INLINE uint32_t ftr_now(void) { return ftr_systick_now(); }
 FTR_INLINE void ftr_clock_start(void) {
   FTR_REG(0xE000EDFCU) |= 1UL << 24; /* DEMCR.TRCENA */
 #if defined(__ARM_ARCH_7EM__)
-  FTR_REG(0xE0001FB0U) = 0xC5ACCE55U; /* the M7 locks the DWT registers */
+  FTR_REG(0xE0001FB0U) = 0xC5ACCE55U; /* unlock the DWT registers of the M7 */
 #endif
   FTR_REG(0xE0001000U) |= 1U; /* DWT_CTRL.CYCCNTENA */
 }

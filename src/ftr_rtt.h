@@ -1,6 +1,6 @@
 /**
  * @file ftr_rtt.h
- * @brief SEGGER RTT control block with one up-buffer, and the trace settings
+ * @brief RTT control block and trace settings
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -11,7 +11,7 @@
 
 #include <stdint.h>
 
-/* SEGGER's layout, which debuggers read from RAM */
+/* layout defined by SEGGER RTT */
 typedef struct {
   const char *name;
   uint32_t *buf;

@@ -1,6 +1,6 @@
 /**
  * @file ftr.c
- * @brief Event ring behind an RTT up-buffer
+ * @brief Writes trace events to an RTT up-buffer
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -21,7 +21,7 @@
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 #endif
 
-/* used, because -flto removes ftr_info otherwise */
+/* without "used", -flto removes ftr_info */
 #ifdef FTR_SECTION
 #define PROBE_DATA __attribute__((used, section(FTR_SECTION)))
 #else
@@ -31,7 +31,7 @@ _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 PROBE_DATA FTR_Rtt ftr_rtt;
 PROBE_DATA FTR_Info ftr_info;
 
-static uint32_t mask; /* size - 1; 0 before ftr_init, which leaves no room */
+static uint32_t mask; /* size - 1, or 0 (no room) before ftr_init */
 static uint32_t lost;
 
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
@@ -79,7 +79,7 @@ void ftr_write(uint32_t event) {
       lost = 0U;
     }
     wr = put(wr, now, event);
-    ftr_barrier(); /* the event reaches RAM before the offset */
+    ftr_barrier(); /* the event must be in RAM before the offset */
     ftr_rtt.up.wr = wr;
   }
   ftr_unlock(key);
