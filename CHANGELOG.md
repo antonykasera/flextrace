@@ -1,6 +1,6 @@
 # flextrace changelog
 
-## Unreleased
+## v0.1.0 (2026-12-23)
 
 - First version, with spans, marks and values in an RTT buffer. `flextrace convert` writes a capture as Chrome trace JSON.
 - `FTR_NAME` and `FTR_COUNTER` keep the event names in the ELF file. `flextrace info` lists them.

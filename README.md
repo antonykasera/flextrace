@@ -175,9 +175,13 @@ Define these macros for the whole build:
 
 ## Installation
 
-Add the repository as a submodule in `lib/flextrace`, then use one of the
-build files. [docs/cubemx.md](docs/cubemx.md) has the steps for an STM32CubeMX
-project.
+Add the repository as a submodule pinned to a release, then use one of the build
+files. [docs/cubemx.md](docs/cubemx.md) has the steps for an STM32CubeMX project.
+
+```sh
+git submodule add https://github.com/antonykasera/flextrace.git lib/flextrace
+git -C lib/flextrace checkout v0.1.0
+```
 
 Make:
 
