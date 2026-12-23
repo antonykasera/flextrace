@@ -19,7 +19,8 @@ little-endian 32-bit words.
 
 | IDs | Use |
 | --- | --- |
-| 0x0000 to 0x3CFF | Application events |
+| 0x0000 to 0x3BFF | Application events |
+| 0x3C00 to 0x3CFF | Queues, 0x3C00 plus the queue number |
 | 0x3D00 to 0x3DFF | Tasks, 0x3D00 plus the task number |
 | 0x3E00 to 0x3FEF | Interrupts, 0x3E00 plus the exception number |
 | 0x3FF0 to 0x3FFE | Reserved |
@@ -45,6 +46,7 @@ number 0.
 | 0 | The task became ready to run | 0 |
 | 1 | The task starts to run | The task that ran before |
 | 2 | The task is no longer ready. Not recorded for the running task. | 0 |
+| 3 | The task got a notification, or is about to wait for one | 0 for a notification, 1 for a wait |
 
 The value of a begin record has these fields:
 
@@ -53,6 +55,25 @@ The value of a begin record has these fields:
 | 7:0 | Number of the task that ran before, or 0xFF for the first task that runs |
 | 8 | 1 if that task is still ready to run, 0 if it is blocked, suspended or deleted |
 
+## Queues
+
+Queues, semaphores and mutexes have numbers from 1 to 255. Those that did not
+get a number are not recorded.
+
+| Kind | Meaning | Value |
+| --- | --- | --- |
+| 0 | A wait or a failure, see the next table | 0 to 2 |
+| 1 | An item was added, or the semaphore or mutex was given | Number of items after it |
+| 2 | An item was taken, or the semaphore or mutex was taken | Number of items after it |
+
+A value of 65535 means 65535 items or more. A mark has one of these values:
+
+| Value | Meaning |
+| --- | --- |
+| 0 | The running task is about to wait until it can take an item |
+| 1 | The running task is about to wait until it can add an item |
+| 2 | An item was not added because the queue is full |
+
 ## Capture file
 
 A `.ftr` file starts with a line of JSON.
@@ -60,10 +81,10 @@ A `.ftr` file starts with a line of JSON.
 | Key | Content |
 | --- | --- |
 | `type` | `flextrace capture`, the first key in the file |
-| `format` | Version of the capture format, 3. Version 2 has no tasks, and version 1 also has no 32-bit samples. |
+| `format` | Version of the capture format, 4. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
 | `flextrace` | Version of the tool that wrote the file |
 | `clock_hz` | Frequency of the timestamps in Hz |
-| `events` | List of objects with `id`, `name`, `unit` and `scale` |
+| `events` | List of objects with `id`, `name`, `unit`, `scale` and `type`. The type is `queue`, `semaphore`, `mutex` or empty. |
 | `program`, `core`, `recorded` | ELF file, target core, and date and time. Optional. |
 
 The rest of the file is a sequence of chunks:
@@ -92,7 +113,7 @@ writes them before the RTT control block becomes valid.
 | Word | Content |
 | --- | --- |
 | 0 | `FTRI` in ASCII |
-| 1 | Format version, 3. Version 2 has no tasks, and version 1 also has no 32-bit samples. |
+| 1 | Format version, 4. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
 | 2 | Frequency of the timestamps in Hz |
 
 ## Task names
@@ -100,6 +121,14 @@ writes them before the RTT control block becomes valid.
 The global symbol `ftr_task_names` is an array of NUL-terminated names with 16
 bytes per name. The first name belongs to task 1, and unused entries are empty.
 Programs without tasks do not have the symbol.
+
+## Queue names
+
+The global symbol `ftr_queue_names` is an array with 16 bytes per queue. An entry
+holds a NUL-terminated name of up to 14 characters, and the type in the last
+byte. The types are 1 for a queue, 2 for a semaphore and 3 for a mutex. The
+first entry belongs to queue 1, and unused entries are 0. Programs that do not
+record queues do not have the symbol.
 
 ## Event names
 

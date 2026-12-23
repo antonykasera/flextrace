@@ -14,6 +14,6 @@ FLEXTRACE_VERSION := $(shell awk '/define FLEXTRACE_VERSION_(MAJOR|MINOR|PATCH) 
   { printf "%s%s", s, $$3 + 0; s = "." }' $(FLEXTRACE_ROOT)/include/ftr_version.h)
 
 FLEXTRACE_CFLAGS := -I$(FLEXTRACE_ROOT)/include
-FLEXTRACE_SRCS   := $(addprefix $(FLEXTRACE_ROOT)/src/,ftr.c ftr_task.c)
+FLEXTRACE_SRCS   := $(addprefix $(FLEXTRACE_ROOT)/src/,ftr.c ftr_queue.c ftr_task.c)
 
 endif

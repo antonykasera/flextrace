@@ -56,6 +56,15 @@ FTR_INLINE void ftr_task_blocked(uint32_t task) {
   ftr_task_event(FTR_KIND_END, task, 0U);
 }
 
+FTR_INLINE void ftr_task_notified(uint32_t task) {
+  ftr_task_event(FTR_KIND_VALUE, task, 0U);
+}
+
+/* The running task is about to wait for a notification. */
+FTR_INLINE void ftr_task_waits(uint32_t task) {
+  ftr_task_event(FTR_KIND_VALUE, task, 1U);
+}
+
 #ifdef __cplusplus
 }
 #endif

@@ -195,7 +195,7 @@ upper limits.
 
 `ftr_init(buf, size, clock_hz)` starts the trace. `clock_hz` is the frequency of
 the timestamps, which is the CPU clock with the DWT counter. IDs run from 0 to
-`FTR_ID_MAX` (15615).
+`FTR_ID_MAX` (15359).
 
 `ftr_isr_enter` goes at the start of an interrupt handler and `ftr_isr_exit` at
 the end. They read the exception number from the core and take no ID.

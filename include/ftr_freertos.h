@@ -7,6 +7,10 @@
  * the FreeRTOS trace macros for task creation, deletion, suspension, switches
  * and the ready state. The application must not call `vTaskSetTaskNumber`.
  *
+ * With `FTR_FREERTOS_QUEUES` set to 1 it also records queues, semaphores,
+ * mutexes and task notifications. The application must then not call
+ * `vQueueSetQueueNumber`.
+ *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -54,6 +58,57 @@
 
 #define traceTASK_SWITCHED_IN()                                                \
   ftr_task_in((uint32_t)pxCurrentTCB->uxTaskNumber)
+
+#if defined(FTR_FREERTOS_QUEUES) && FTR_FREERTOS_QUEUES
+
+#include "ftr_queue.h"
+
+/* These macros expand in queue.c, before the kernel changes the count. */
+#define FTR_QUEUE_TYPE(type)                                                   \
+  ((type) == queueQUEUE_TYPE_BASE ? FTR_QUEUE                                  \
+   : (type) == queueQUEUE_TYPE_MUTEX ||                                        \
+           (type) == queueQUEUE_TYPE_RECURSIVE_MUTEX                           \
+       ? FTR_MUTEX                                                             \
+       : FTR_SEMAPHORE)
+
+#define traceQUEUE_CREATE(q)                                                   \
+  ((q)->uxQueueNumber = ftr_queue_create(FTR_QUEUE_TYPE((q)->ucQueueType)))
+
+#define traceQUEUE_DELETE(q) ftr_queue_delete((uint32_t)(q)->uxQueueNumber)
+
+#define traceQUEUE_REGISTRY_ADD(q, name)                                       \
+  ftr_queue_rename((uint32_t)(q)->uxQueueNumber, name)
+
+#define traceQUEUE_SEND(q)                                                     \
+  ftr_queue_added((uint32_t)(q)->uxQueueNumber,                                \
+                  (uint32_t)(q)->uxMessagesWaiting, (uint32_t)(q)->uxLength)
+#define traceQUEUE_SEND_FROM_ISR(q) traceQUEUE_SEND(q)
+
+#define traceQUEUE_RECEIVE(q)                                                  \
+  ftr_queue_taken((uint32_t)(q)->uxQueueNumber,                                \
+                  (uint32_t)(q)->uxMessagesWaiting)
+#define traceQUEUE_RECEIVE_FROM_ISR(q) traceQUEUE_RECEIVE(q)
+
+#define traceQUEUE_SEND_FAILED(q)                                              \
+  ftr_queue_mark((uint32_t)(q)->uxQueueNumber, FTR_QUEUE_FULL)
+#define traceQUEUE_SEND_FROM_ISR_FAILED(q) traceQUEUE_SEND_FAILED(q)
+
+#define traceBLOCKING_ON_QUEUE_RECEIVE(q)                                      \
+  ftr_queue_mark((uint32_t)(q)->uxQueueNumber, FTR_QUEUE_WAIT_TAKE)
+#define traceBLOCKING_ON_QUEUE_PEEK(q) traceBLOCKING_ON_QUEUE_RECEIVE(q)
+#define traceBLOCKING_ON_QUEUE_SEND(q)                                         \
+  ftr_queue_mark((uint32_t)(q)->uxQueueNumber, FTR_QUEUE_WAIT_ADD)
+
+/* Kernels before V10.4 call the notification macros without an argument. */
+#define traceTASK_NOTIFY(...) ftr_task_notified((uint32_t)pxTCB->uxTaskNumber)
+#define traceTASK_NOTIFY_FROM_ISR(...) traceTASK_NOTIFY()
+#define traceTASK_NOTIFY_GIVE_FROM_ISR(...) traceTASK_NOTIFY()
+
+#define traceTASK_NOTIFY_TAKE_BLOCK(...)                                       \
+  ftr_task_waits((uint32_t)pxCurrentTCB->uxTaskNumber)
+#define traceTASK_NOTIFY_WAIT_BLOCK(...) traceTASK_NOTIFY_TAKE_BLOCK()
+
+#endif
 
 #endif
 /** @endcond */

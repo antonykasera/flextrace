@@ -43,6 +43,9 @@ void test_systick_long_gap(void);
 void test_freertos(void);
 void test_task_numbers(void);
 void test_task_rename(void);
+void test_queues(void);
+void test_queue_numbers(void);
+void test_notifications(void);
 
 int main(void) {
   TEST_RUN(test_before_init);
@@ -65,6 +68,9 @@ int main(void) {
   TEST_RUN(test_freertos);
   TEST_RUN(test_task_numbers);
   TEST_RUN(test_task_rename);
+  TEST_RUN(test_queues);
+  TEST_RUN(test_queue_numbers);
+  TEST_RUN(test_notifications);
   printf("\n%u tests, %u failed, %u checks failed\n", tests_run, tests_failed,
          checks_failed);
   return tests_failed == 0U ? 0 : 1;

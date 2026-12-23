@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 /** Largest event ID. */
-#define FTR_ID_MAX 0x3CFFU
+#define FTR_ID_MAX 0x3BFFU
 
 /** @cond */
 #define FTR_INLINE static inline __attribute__((always_inline))

@@ -58,7 +58,7 @@ void test_init(void) {
   ASSERT_EQ(ftr_rtt.up.wr, 0);
   ASSERT_EQ(ftr_rtt.up.rd, 0);
   ASSERT_EQ(memcmp(&ftr_info.magic, "FTRI", 4), 0);
-  ASSERT_EQ(ftr_info.format, 3);
+  ASSERT_EQ(ftr_info.format, 4);
   ASSERT_EQ(ftr_info.clock_hz, CLOCK);
 }
 
@@ -82,7 +82,7 @@ void test_events(void) {
   ASSERT_EQ(e[2].time, 120);
   ASSERT_EQ(e[2].event, event(0, 0, 0));
   ASSERT_EQ(e[3].time, 130);
-  ASSERT_EQ(e[3].event, event(2, 0x3CFF, 0));
+  ASSERT_EQ(e[3].event, event(2, 0x3BFF, 0));
 }
 
 void test_arguments(void) {
@@ -92,7 +92,7 @@ void test_arguments(void) {
   ftr_mark_arg(FTR_ID_MAX, 7);
   ASSERT_EQ(drain(e, 4), 2);
   ASSERT_EQ(e[0].event, event(1, 1, 0xFFFF));
-  ASSERT_EQ(e[1].event, event(0, 0x3CFF, 7));
+  ASSERT_EQ(e[1].event, event(0, 0x3BFF, 7));
 }
 
 void test_value32(void) {
@@ -109,7 +109,7 @@ void test_value32(void) {
   ftr_value32(3, 5);
   ASSERT_EQ(drain(e, 4), 2);
   ASSERT_EQ(e[0].event, event(3, 0x3FFF, 0xFFFF));
-  ASSERT_EQ(e[1].event, event(3, 0x3CFF, 0xFFFE));
+  ASSERT_EQ(e[1].event, event(3, 0x3BFF, 0xFFFE));
 }
 
 void test_value32_lost(void) {
@@ -141,8 +141,8 @@ void test_span(void) {
   ASSERT_EQ(e[2].event, event(2, 1, 0));
   ASSERT_EQ(e[3].event, event(1, 1, 0));
   ASSERT_EQ(e[4].event, event(2, 1, 0));
-  ASSERT_EQ(e[5].event, event(1, 0x3CFF, 0xFFFF));
-  ASSERT_EQ(e[6].event, event(2, 0x3CFF, 0));
+  ASSERT_EQ(e[5].event, event(1, 0x3BFF, 0xFFFF));
+  ASSERT_EQ(e[6].event, event(2, 0x3BFF, 0));
 }
 
 void test_isr(void) {
