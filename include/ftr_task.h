@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-#define FTR_ID_TASK 0x3D00U /* the task number is added */
+#define FTR_ID_TASK 0x3D00U
 #define FTR_TASK_NONE 0xFFU
 #define FTR_TASK_READY 0x100U
 
@@ -51,7 +51,7 @@ FTR_INLINE void ftr_task_ready(uint32_t task) {
   ftr_task_event(FTR_KIND_MARK, task, 0U);
 }
 
-/* The task can no longer run. Not used for the running task. */
+/* Not used for the running task. */
 FTR_INLINE void ftr_task_blocked(uint32_t task) {
   ftr_task_event(FTR_KIND_END, task, 0U);
 }
@@ -60,7 +60,6 @@ FTR_INLINE void ftr_task_notified(uint32_t task) {
   ftr_task_event(FTR_KIND_VALUE, task, 0U);
 }
 
-/* The running task is about to wait for a notification. */
 FTR_INLINE void ftr_task_waits(uint32_t task) {
   ftr_task_event(FTR_KIND_VALUE, task, 1U);
 }

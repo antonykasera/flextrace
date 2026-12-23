@@ -3,9 +3,7 @@
  * @brief Trace events in a RAM buffer that a debugger reads over SEGGER RTT
  *
  * Events can be recorded from thread mode and from interrupts, except NMI and
- * HardFault. When the buffer is full, new events are dropped and the trace
- * records how many were lost. Define `FTR_DISABLE` for the whole build to
- * compile the calls out.
+ * HardFault. Define `FTR_DISABLE` for the whole build to compile the calls out.
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -22,10 +20,7 @@ extern "C" {
 #endif
 
 #ifndef FTR_ASSERT_FAIL
-/**
- * Handler for failed argument checks, a trap by default. Define
- * `FTR_DISABLE_ASSERT` to compile the checks out.
- */
+/** Handler for failed argument checks, a trap by default. */
 #define FTR_ASSERT_FAIL(file, line) __builtin_trap()
 #endif
 
@@ -46,7 +41,7 @@ extern "C" {
   } while (0)
 #endif
 
-#define FTR_ID_EXCEPTION 0x3E00U /* the exception number is added */
+#define FTR_ID_EXCEPTION 0x3E00U
 #define FTR_ID_CONTROL 0x3FFFU
 #define FTR_KIND_MARK 0U
 #define FTR_KIND_BEGIN 1U
@@ -83,19 +78,15 @@ extern "C" {
 
 /**
  * @name Event names
- * Used at file scope. The ID is an enumerator, a macro or an integer literal.
- * The text is a string literal without quotation marks or backslashes. It is
- * stored in the ELF file and is not loaded to the target.
+ * Used at file scope. The text is a string literal without quotation marks or
+ * backslashes.
  * @{
  */
 
 /** Name an event. */
 #define FTR_NAME(id, text) FTR_NOTE(id, text, "", "")
 
-/**
- * Name a value and its unit. Samples are multiplied by scale, a decimal number,
- * for display.
- */
+/** Name a value and its unit. Samples are shown multiplied by scale. */
 #define FTR_COUNTER(id, text, unit, scale)                                     \
   FTR_NOTE(id, text, unit, FTR_STR(scale))
 
@@ -104,28 +95,19 @@ extern "C" {
 #ifndef FTR_DISABLE
 
 /**
- * Start an empty trace. Events recorded before the first call are discarded.
- *
- * On Armv7-M and Armv8-M Mainline this also starts the DWT cycle counter,
- * without resetting it. On a core with a data cache, buf and the section
+ * Start an empty trace. On a core with a data cache, buf and the section
  * `FTR_SECTION` must be in non-cacheable memory.
  *
  * @param buf      must stay valid while tracing
- * @param size     bytes, a power of two from 32 to 2^30; holds size / 8 - 1
- *                 events, and later events are dropped, or replace the oldest
- *                 ones if `FTR_KEEP_LATEST` is defined
- * @param clock_hz frequency of the timestamps, above 0; the CPU clock with the
- *                 DWT counter, the SysTick clock with SysTick
+ * @param size     bytes, a power of two from 32 to 2^30
+ * @param clock_hz frequency of the timestamps, above 0
  */
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
 
-/**
- * Stop the trace. Events are discarded until `ftr_start`. Can be called from
- * all handlers, including NMI and HardFault.
- */
+/** Stop the trace. NMI and HardFault handlers can also call it. */
 void ftr_stop(void);
 
-/** Continue a trace after `ftr_stop`. The events in the buffer are kept. */
+/** Continue a stopped trace. */
 void ftr_start(void);
 
 /** @cond */
@@ -134,16 +116,14 @@ void ftr_write32(uint32_t event, uint32_t value);
 /** @endcond */
 
 /**
- * Count a SysTick interrupt. Must be the first call in `SysTick_Handler` on
- * Armv6-M and Armv8-M Baseline, or when `FTR_SYSTICK_TIME` is defined. It has
- * no effect with other time sources.
+ * Count a SysTick interrupt. Must be the first call in `SysTick_Handler` if the
+ * timestamps come from SysTick.
  */
 void ftr_tick(void);
 
 /**
- * Time source supplied by the application when `FTR_CUSTOM_TIME` is defined. It
- * must count up at a fixed rate and wrap at 2^32. It is called with interrupts
- * masked.
+ * Time source of the application for `FTR_CUSTOM_TIME`. It counts up, wraps at
+ * 2^32 and is called with interrupts masked.
  */
 uint32_t ftr_time(void);
 
@@ -188,7 +168,7 @@ FTR_INLINE void ftr_isr_event(uint32_t kind) {
 /** Record a point in time. */
 FTR_INLINE void ftr_mark(uint32_t id) { ftr_event(FTR_KIND_MARK, id, 0U); }
 
-/** Record a point in time with an argument, such as an index or a length. */
+/** Record a point in time with an argument. */
 FTR_INLINE void ftr_mark_arg(uint32_t id, uint16_t arg) {
   ftr_event(FTR_KIND_MARK, id, arg);
 }
@@ -196,7 +176,7 @@ FTR_INLINE void ftr_mark_arg(uint32_t id, uint16_t arg) {
 /** Open a span, closed by `ftr_end` with the same id. */
 FTR_INLINE void ftr_begin(uint32_t id) { ftr_event(FTR_KIND_BEGIN, id, 0U); }
 
-/** Open a span with an argument. `ftr_end` closes it. */
+/** Open a span with an argument. */
 FTR_INLINE void ftr_begin_arg(uint32_t id, uint16_t arg) {
   ftr_event(FTR_KIND_BEGIN, id, arg);
 }
@@ -215,13 +195,10 @@ FTR_INLINE void ftr_value32(uint32_t id, int32_t value) {
   ftr_write32((FTR_KIND_VALUE << 30) | (id << 16), (uint32_t)value);
 }
 
-/**
- * Open a span for the running interrupt handler. The span is shown under the
- * name of the handler.
- */
+/** Open a span named after the running interrupt handler. */
 FTR_INLINE void ftr_isr_enter(void) { ftr_isr_event(FTR_KIND_BEGIN); }
 
-/** Close the span opened by `ftr_isr_enter` in the same handler. */
+/** Close the span opened by `ftr_isr_enter`. */
 FTR_INLINE void ftr_isr_exit(void) { ftr_isr_event(FTR_KIND_END); }
 
 #ifdef __cplusplus

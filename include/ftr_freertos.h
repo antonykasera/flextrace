@@ -2,14 +2,9 @@
  * @file ftr_freertos.h
  * @brief Records the task switches of FreeRTOS
  *
- * Include it at the end of `FreeRTOSConfig.h`. It requires
- * `configUSE_TRACE_FACILITY` set to 1 and a kernel on one core, and it defines
- * the FreeRTOS trace macros for task creation, deletion, suspension, switches
- * and the ready state. The application must not call `vTaskSetTaskNumber`.
- *
- * With `FTR_FREERTOS_QUEUES` set to 1 it also records queues, semaphores,
- * mutexes and task notifications. The application must then not call
- * `vQueueSetQueueNumber`.
+ * Include it at the end of `FreeRTOSConfig.h`, with `configUSE_TRACE_FACILITY`
+ * set to 1. The application must not call `vTaskSetTaskNumber`, or
+ * `vQueueSetQueueNumber` if `FTR_FREERTOS_QUEUES` is 1.
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -63,7 +58,7 @@
 
 #include "ftr_queue.h"
 
-/* These macros expand in queue.c, before the kernel changes the count. */
+/* The kernel calls these macros before it changes the count. */
 #define FTR_QUEUE_TYPE(type)                                                   \
   ((type) == queueQUEUE_TYPE_BASE ? FTR_QUEUE                                  \
    : (type) == queueQUEUE_TYPE_MUTEX ||                                        \

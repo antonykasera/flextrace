@@ -18,11 +18,10 @@
 extern "C" {
 #endif
 
-#define FTR_ID_QUEUE 0x3C00U /* the queue number is added */
+#define FTR_ID_QUEUE 0x3C00U
 
 typedef enum { FTR_QUEUE = 1, FTR_SEMAPHORE, FTR_MUTEX } FTR_QueueType;
 
-/* values of ftr_queue_mark */
 #define FTR_QUEUE_WAIT_TAKE 0U
 #define FTR_QUEUE_WAIT_ADD 1U
 #define FTR_QUEUE_FULL 2U
@@ -34,7 +33,6 @@ void ftr_queue_rename(uint32_t queue, const char *name);
 
 void ftr_queue_delete(uint32_t queue);
 
-/* A queue without a number is not recorded. */
 FTR_INLINE void ftr_queue_event(uint32_t kind, uint32_t queue, uint32_t value) {
   if (queue != 0U) {
     ftr_write((kind << 30 | FTR_ID_QUEUE << 16) + (queue << 16) +
@@ -42,8 +40,7 @@ FTR_INLINE void ftr_queue_event(uint32_t kind, uint32_t queue, uint32_t value) {
   }
 }
 
-/* The count is the number of items before the call. It stays the same when the
- * item in a full queue is overwritten. */
+/* The count of a full queue does not change when its item is overwritten. */
 FTR_INLINE void ftr_queue_added(uint32_t queue, uint32_t count,
                                 uint32_t length) {
   ftr_queue_event(FTR_KIND_BEGIN, queue, count < length ? count + 1U : count);
