@@ -13,7 +13,7 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from flextrace import capture, names, report  # noqa: E402
+from flextrace import capture, chrome, names, report  # noqa: E402
 from flextrace.capture import BEGIN, END, ID_CONTROL, MARK  # noqa: E402
 from flextrace.names import ID_EXCEPTION, ID_TASK, Event  # noqa: E402
 
@@ -160,6 +160,65 @@ control     1    28.0     28.0      28.00   28.00            2.00         2.00
                 self.assertEqual((row["self_percent"], row["total_percent"]),
                                  (round(100 * own[row["id"]] / t, 3),
                                   round(100 * total[row["id"]] / t, 3)))
+
+
+class Convert(unittest.TestCase):
+    def convert(self, *chunks):
+        return chrome.convert(capture.Capture(list(chunks), 1e6, EVENTS))["traceEvents"]
+
+    def tasks(self, events):
+        return [(e["ph"], e["tid"], e["ts"], e["name"]) for e in events
+                if e["pid"] == chrome.TASKS and e["ph"] != "M"]
+
+    def test_states(self):
+        got = self.convert(record(run(0, IDLE), (10, MARK, A), run(12, A, IDLE, True),
+                                  run(40, IDLE, A), (50, MARK, A), (55, END, A)))
+        self.assertEqual(self.tasks(got), [
+            ("B", IDLE, 0, "running"), ("B", A, 10, "ready"), ("E", IDLE, 12, "running"),
+            ("B", IDLE, 12, "ready"), ("E", A, 12, "ready"), ("B", A, 12, "running"),
+            ("E", A, 40, "running"), ("E", IDLE, 40, "ready"), ("B", IDLE, 40, "running"),
+            ("B", A, 50, "ready"), ("E", A, 55, "ready")])
+        self.assertEqual([(e["pid"], e["args"]["name"]) for e in got if e["ph"] == "M"],
+                         [(0, "firmware"), (2, "tasks"), (2, "IDLE"), (2, "control")])
+
+    def test_lost_switches(self):
+        got = self.convert(record(run(0, A), (10, BEGIN, 1), (20, MARK, ID_CONTROL, 6),
+                                  (30, MARK, 9), run(40, IDLE, B)))
+        self.assertEqual(self.tasks(got), [
+            ("B", A, 0, "running"), ("E", A, 10, "running"), ("B", B, 30, "running"),
+            ("E", B, 40, "running"), ("B", IDLE, 40, "running")])
+
+    def test_span_tracks(self):
+        got = self.convert(record((0, BEGIN, 1), (1, END, 1), run(2, B), (3, BEGIN, 1),
+                                  (3, BEGIN, 2), run(10, A, B, True), (12, BEGIN, 1),
+                                  (15, END, 2), (20, END, 1), run(30, B, A), (40, END, 1)))
+        spans = [e for e in got if e["pid"] == chrome.FIRMWARE]
+        track = {e["tid"]: e["args"]["name"] for e in spans if e["name"] == "thread_name"}
+        self.assertEqual([(e["ph"], e["ts"], e["name"], track[e["tid"]]) for e in spans
+                          if e["ph"] != "M"], [
+            ("B", 0, "filter", "filter"), ("E", 1, "filter", "filter"),
+            ("B", 3, "filter", "filter (display)"), ("B", 3, "draw", "draw"),
+            ("B", 12, "filter", "filter (control)"), ("E", 15, "draw", "draw"),
+            ("E", 20, "filter", "filter (control)"), ("E", 40, "filter", "filter (display)")])
+
+    def test_span_that_ends_in_another_task(self):
+        got = self.convert(record(run(0, B), (1, BEGIN, 1), run(2, A, B), (3, END, 1),
+                                  (4, BEGIN, 1), (5, END, 1)))
+        self.assertEqual([(e["ph"], e["ts"], e["tid"] >> 16) for e in got
+                          if e["pid"] == chrome.FIRMWARE and e["ph"] != "M"],
+                         [("B", 1, B), ("E", 3, B), ("B", 4, A), ("E", 5, A)])
+
+    def test_span_before_the_first_switch(self):
+        got = self.convert(record((0, BEGIN, 1), (1, END, 1), run(2, B, A), run(5, A, B),
+                                  (6, BEGIN, 1), (7, END, 1)))
+        self.assertEqual({e["tid"] for e in got if e["pid"] == chrome.FIRMWARE and "tid" in e},
+                         {1})
+
+    def test_interrupts_have_one_track(self):
+        got = self.convert(record(run(0, A), (1, BEGIN, IRQ), (2, END, IRQ), run(3, B, A),
+                                  (4, BEGIN, IRQ), (5, END, IRQ)))
+        self.assertEqual({e["tid"] for e in got if e["pid"] == chrome.INTERRUPTS
+                          and "tid" in e}, {IRQ})
 
 
 class Names(unittest.TestCase):
