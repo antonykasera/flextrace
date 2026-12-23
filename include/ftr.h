@@ -50,10 +50,11 @@ extern "C" {
 
 /** @} */
 
-/** Largest event ID. */
-#define FTR_ID_MAX 0x3FFEU
+/** Largest event ID; the format reserves the IDs above it. */
+#define FTR_ID_MAX 0x3CFFU
 
 /** @cond */
+#define FTR_ID_CONTROL 0x3FFFU
 #define FTR_KIND_MARK 0U
 #define FTR_KIND_BEGIN 1U
 #define FTR_KIND_END 2U

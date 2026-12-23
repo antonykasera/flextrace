@@ -15,7 +15,7 @@
 #include <string.h>
 
 #define EVENT_SIZE 8U
-#define EVENT_LOST ((FTR_KIND_MARK << 30) | ((FTR_ID_MAX + 1U) << 16))
+#define EVENT_LOST ((FTR_KIND_MARK << 30) | (FTR_ID_CONTROL << 16))
 
 #if defined(__arm__)
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");

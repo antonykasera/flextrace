@@ -72,7 +72,7 @@ void test_events(void) {
   ASSERT_EQ(e[2].time, 120);
   ASSERT_EQ(e[2].event, event(0, 0, 0));
   ASSERT_EQ(e[3].time, 130);
-  ASSERT_EQ(e[3].event, event(2, 0x3FFE, 0));
+  ASSERT_EQ(e[3].event, event(2, 0x3CFF, 0));
 }
 
 void test_wrap(void) {

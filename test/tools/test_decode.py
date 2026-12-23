@@ -44,14 +44,19 @@ class Convert(unittest.TestCase):
                          [0, 32, 32 + 2**32 - 8])
 
     def test_lost_events_close_spans(self):
-        data = pack((0, fd.BEGIN, 1, 0), (5, fd.BEGIN, 1, 0), (90, fd.MARK, fd.ID_LOST, 4),
+        data = pack((0, fd.BEGIN, 1, 0), (5, fd.BEGIN, 1, 0), (90, fd.MARK, fd.ID_CONTROL, 4),
                     (90, fd.END, 1, 0), (95, fd.BEGIN, 1, 0))
         trace = fd.convert(data, 1e6, {})
         self.assertEqual(rows(trace), [("B", 1, 0), ("B", 1, 5), ("E", 1, 5), ("E", 1, 5),
-                                       ("i", fd.ID_LOST, 90), ("B", 1, 95)])
+                                       ("i", fd.ID_CONTROL, 90), ("B", 1, 95)])
         lost = [e for e in trace["traceEvents"] if e["name"] == "events lost"]
         self.assertEqual([(e["name"], e["s"], e["args"]) for e in lost],
                          [("events lost", "t", {"count": 4})])
+
+    def test_reserved_control_records(self):
+        data = pack((0, fd.BEGIN, 1, 0), (5, fd.VALUE, fd.ID_CONTROL, 9),
+                    (8, fd.END, 1, 0))
+        self.assertEqual(rows(fd.convert(data, 1e6, {})), [("B", 1, 0), ("E", 1, 8)])
 
     def test_end_without_begin(self):
         self.assertEqual(rows(fd.convert(pack((0, fd.END, 1, 0)), 1e6, {})), [])
@@ -101,7 +106,7 @@ class Library(unittest.TestCase):
         trace = fd.convert(data, 72e6, {})
         self.assertEqual(rows(trace), [
             ("B", 1, 0), ("C", 2, 1), ("E", 1, 2), ("i", 3, 3), ("B", 1, 4),
-            ("i", 3, 5), ("i", 3, 6), ("E", 1, 6), ("i", fd.ID_LOST, 7)])
+            ("i", 3, 5), ("i", 3, 6), ("E", 1, 6), ("i", fd.ID_CONTROL, 7)])
         args = [e["args"] for e in trace["traceEvents"] if e["ph"] in "Ci" and "args" in e]
         self.assertEqual(args, [{"value": -300}, {"count": 8}])
 

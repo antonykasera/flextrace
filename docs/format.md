@@ -17,9 +17,16 @@ little-endian 32-bit words.
 | 2 | End | 0 |
 | 3 | Value | Signed 16-bit sample |
 
-A mark with ID 0x3FFF reports lost events. Its value is the number of events
+| IDs | Use |
+| --- | --- |
+| 0x0000 to 0x3CFF | Application events |
+| 0x3D00 to 0x3FFE | Reserved |
+| 0x3FFF | Control records |
+
+A control record of kind 0 reports lost events. Its value is the number of events
 dropped since the previous record, and 65535 stands for 65535 or more. It has
-the timestamp of the event that follows it.
+the timestamp of the event that follows it. The other kinds are reserved for
+later versions, and `ftr_decode.py` skips them.
 
 ## Buffer
 

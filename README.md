@@ -79,7 +79,7 @@ them.
 | `ftr_value(id, value)` | An `int16_t` sample | A counter |
 
 `ftr_init(buf, size)` starts the trace. IDs run from 0 to `FTR_ID_MAX`
-(16382). The functions can be called from thread mode and from interrupts,
+(15615). The functions can be called from thread mode and from interrupts,
 except NMI and HardFault. They mask interrupts while they write an event.
 
 When the buffer is full, new events are dropped. The next event that fits is

@@ -11,7 +11,7 @@ import struct
 import sys
 
 MARK, BEGIN, END, VALUE = range(4)
-ID_LOST = 0x3FFF
+ID_CONTROL = 0x3FFF
 
 
 def records(data):
@@ -31,7 +31,7 @@ def convert(data, clock, names):
     last_us = 0.0
 
     def emit(ph, ident, us, **extra):
-        name = "events lost" if ident == ID_LOST else names.get(ident, f"event {ident}")
+        name = "events lost" if ident == ID_CONTROL else names.get(ident, f"event {ident}")
         if ident not in tracks:
             tracks.add(ident)
             out.append({"ph": "M", "name": "thread_name", "pid": 0, "tid": ident,
@@ -40,7 +40,9 @@ def convert(data, clock, names):
 
     for ticks, kind, ident, value in records(data):
         us = ticks * 1e6 / clock
-        if ident == ID_LOST:
+        if ident == ID_CONTROL:
+            if kind != MARK:
+                continue
             # the ends of open spans may be among the lost events
             for span, n in depth.items():
                 for _ in range(n):
