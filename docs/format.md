@@ -1,0 +1,29 @@
+# Trace format
+
+A trace is a sequence of 8-byte records with no header. A record is two
+little-endian 32-bit words.
+
+| Word | Bits | Field |
+| --- | --- | --- |
+| 0 | 31:0 | Timestamp in ticks, wrapping at 2^32 |
+| 1 | 31:30 | Kind |
+| 1 | 29:16 | Event ID |
+| 1 | 15:0 | Value |
+
+| Kind | Meaning | Value |
+| --- | --- | --- |
+| 0 | Mark | 0 |
+| 1 | Begin | 0 |
+| 2 | End | 0 |
+| 3 | Value | Signed 16-bit sample |
+
+A mark with ID 0x3FFF reports lost events. Its value is the number of events
+dropped since the previous record, and 65535 stands for 65535 or more. It has
+the timestamp of the event that follows it.
+
+## Buffer
+
+The records are in RTT up-buffer 0, named `flextrace`. The control block is
+the global symbol `ftr_rtt`. The firmware moves the write offset after a whole
+record is in RAM, and a debugger can read a record in parts. One byte of the
+buffer stays free, as RTT requires. The buffer holds `size / 8 - 1` records.
