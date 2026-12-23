@@ -8,7 +8,7 @@ import collections
 
 from .capture import BEGIN, END, MARK, VALUE
 from .names import Event, lookup
-from .tracker import RUNNING, Tracker, is_interrupt, is_task, split
+from .tracker import FULL, RUNNING, Tracker, Wait, is_interrupt, is_queue, is_task, split
 
 COUNT = ("Count", "count", "d")
 IDLE = "idle"  # name of the idle task in lower case
@@ -57,6 +57,17 @@ def analyze(cap):
              for ident, count in sorted(trace.runs.items())]
     marks = [{**name(ident), "count": count, **period(MARK, ident)}
              for ident, count in sorted(trace.marks.items())]
+    queues, mutexes = [], []
+    for ident in sorted(trace.queues):
+        if lookup(ident, cap.events).type == "mutex":
+            waits = trace.waits[ident]
+            mutexes.append({**name(ident), "count": trace.taken[ident],
+                            **stats(trace.times[ident], hold_median_us=50, hold_max_us=100),
+                            "waits": len(waits), **stats(waits, wait_max_us=100)})
+        else:
+            queues.append({**name(ident), "count": trace.added[ident],
+                           "taken": trace.taken[ident], "failed": trace.failed[ident],
+                           "max_items": trace.items.get(ident)})
     values = []
     for ident, samples in sorted(trace.values.items()):
         event = lookup(ident, cap.events)
@@ -68,8 +79,8 @@ def analyze(cap):
     return {**{key: cap.info[key] for key in ("program", "core", "recorded") if key in cap.info},
             "clock_hz": cap.clock, "duration_s": seconds(end - start),
             "missing_s": seconds(end - start - trace.time), "events": trace.events, "lost": lost,
-            "busy_percent": percent(trace.busy), "tasks": tasks, "spans": spans, "marks": marks,
-            "values": values}
+            "busy_percent": percent(trace.busy), "tasks": tasks, "queues": queues,
+            "mutexes": mutexes, "spans": spans, "marks": marks, "values": values}
 
 
 class Trace:
@@ -82,11 +93,13 @@ class Trace:
         self.total, self.own, self.marks, self.runs = (collections.Counter() for _ in range(4))
         self.times, self.waits, self.periods, self.values = (
             collections.defaultdict(list) for _ in range(4))
+        self.added, self.taken, self.failed = (collections.Counter() for _ in range(3))
+        self.queues, self.items = set(), {}
 
     def add(self, records):
         """Add records with no lost events between them."""
         tracker = Tracker(records)
-        starts, since = {}, {}
+        starts, since, blocked, held = {}, {}, {}, {}
         last = max(records[0][0], self.start)
         for ticks, kind, ident, value in records:
             if ticks > last:
@@ -94,8 +107,16 @@ class Trace:
                 last = ticks
             live = ticks >= self.start
             self.events += live
+            if is_queue(ident):
+                tracker.queue(kind, ident, value)
+                self.queue(held, ticks, kind, ident, value, live)
+                continue
             if is_task(ident):
                 for task, old, new in tracker.task(kind, ident, value):
+                    if isinstance(old, Wait) and task in blocked:
+                        self.waits[old.queue].append(ticks - blocked.pop(task))
+                    if isinstance(new, Wait) and live:
+                        blocked[task] = ticks
                     begin = since.pop(task, None)
                     if live and begin is not None and new == RUNNING:
                         self.waits[task].append(ticks - begin)
@@ -124,6 +145,27 @@ class Trace:
                 if (kind, ident) in starts:
                     self.periods[kind, ident].append(ticks - starts[kind, ident])
                 starts[kind, ident] = ticks
+
+    def queue(self, held, ticks, kind, ident, value, live):
+        """Add a queue record. held is {mutex: time at which it was taken}."""
+        begin = held.pop(ident, None)
+        if not live:
+            return
+        self.queues.add(ident)
+        if kind == MARK:
+            self.failed[ident] += value == FULL
+            if begin is not None:
+                held[ident] = begin
+            return
+        items = value + (kind == END)
+        self.items[ident] = max(items, self.items.get(ident, 0))
+        if kind == END:
+            self.taken[ident] += 1
+            held[ident] = ticks
+        else:
+            self.added[ident] += 1
+            if begin is not None:
+                self.times[ident].append(ticks - begin)
 
     def interval(self, tracker, ticks):
         self.time += ticks
@@ -154,6 +196,12 @@ def text(report):
     lines += table("Tasks", tasks, ("Runs", "count", "d"), ("Self %", "self_percent", ".1f"),
                    ("Total %", "total_percent", ".1f"), ("Median us", "median_us", ".2f"),
                    ("Max us", "max_us", ".2f"), ("Median wait us", "wait_median_us", ".2f"),
+                   ("Max wait us", "wait_max_us", ".2f"))
+    lines += table("Queues", report["queues"], ("Added", "count", "d"), ("Taken", "taken", "d"),
+                   ("Failed", "failed", "d"), ("Max items", "max_items", "d"))
+    lines += table("Mutexes", report["mutexes"], COUNT,
+                   ("Median hold us", "hold_median_us", ".2f"),
+                   ("Max hold us", "hold_max_us", ".2f"), ("Waits", "waits", "d"),
                    ("Max wait us", "wait_max_us", ".2f"))
     lines += table("Spans", spans, COUNT, ("Self %", "self_percent", ".1f"),
                    ("Total %", "total_percent", ".1f"), ("Min us", "min_us", ".2f"),

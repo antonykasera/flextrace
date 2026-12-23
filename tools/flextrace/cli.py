@@ -14,7 +14,7 @@ import sys
 from . import __version__, capture, chrome, limits, names, openocd, perfetto, record, report
 from .elf import Elf
 from .errors import ToolError
-from .tracker import is_task
+from .tracker import is_queue, is_task
 
 NO_TRACE = "Check that src/ftr.c is linked and that FTR_DISABLE is not defined."
 
@@ -40,10 +40,10 @@ def load(args):
         warn(f"{args.capture} ends in the middle of a record. "
              f"The last {cap.damage} bytes are ignored.")
     if args.elf or args.names:
-        # the task names are in the capture and not in the ELF file
-        tasks = {i: e for i, e in cap.events.items() if is_task(i)}
+        # the names of tasks and queues are in the capture and not in the ELF file
+        kept = {i: e for i, e in cap.events.items() if is_task(i) or is_queue(i)}
         new = names.from_elf(Elf(args.elf)) if args.elf else names.from_file(args.names)
-        cap.events = tasks | new
+        cap.events = kept | new
     check_clock(cap)
     return cap
 

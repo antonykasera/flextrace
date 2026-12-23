@@ -4,6 +4,8 @@
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
+import contextlib
+import io
 import os
 import struct
 import sys
@@ -12,7 +14,7 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from flextrace import capture, chrome, names  # noqa: E402
+from flextrace import capture, chrome, cli, limits, names, report  # noqa: E402
 from flextrace.capture import BEGIN, END, ID_CONTROL, MARK, VALUE  # noqa: E402
 from flextrace.names import ID_EXCEPTION, ID_QUEUE, ID_TASK, Event  # noqa: E402
 from flextrace.tracker import FULL, NOTIFIED, WAIT_ADD, WAIT_NOTIFICATION, WAIT_TAKE  # noqa: E402
@@ -38,6 +40,83 @@ def record(*events, ns=0):
 
 def load(*chunks):
     return capture.Capture(list(chunks), 1e6, EVENTS)
+
+
+def analyze(*chunks):
+    return report.analyze(load(*chunks))
+
+
+def figures(rows, *keys):
+    return {e["id"]: tuple(e[k] for k in keys) for e in rows}
+
+
+WAITS = (run(0, A), (10, MARK, MUTEX, WAIT_TAKE), run(12, B, A), (20, BEGIN, MUTEX, 1),
+         (21, MARK, A), run(22, A, B, True), (23, END, MUTEX, 0), (53, BEGIN, MUTEX, 1),
+         run(60, IDLE, A), (100, MARK, 9))
+
+
+class Report(unittest.TestCase):
+    def test_queue(self):
+        got = analyze(record((0, BEGIN, QUEUE, 1), (1, BEGIN, QUEUE, 2), (2, END, QUEUE, 1),
+                             (3, MARK, QUEUE, FULL), (4, MARK, QUEUE, WAIT_ADD),
+                             (5, BEGIN, SEM, 1), (6, END, SEM, 0)))
+        self.assertEqual(figures(got["queues"], "name", "count", "taken", "failed", "max_items"),
+                         {QUEUE: ("samples", 2, 1, 1, 2), SEM: ("ready", 1, 1, 0, 1)})
+        self.assertEqual((got["mutexes"], got["spans"], got["marks"]), ([], [], []))
+
+    def test_queue_filled_before_the_recording(self):
+        got = analyze(record((0, BEGIN, QUEUE, 9), ns=None),
+                      record((1, END, QUEUE, 4), (2, END, QUEUE, 3)))
+        self.assertEqual(figures(got["queues"], "count", "taken", "max_items"),
+                         {QUEUE: (0, 2, 5)})
+        self.assertEqual(got["spans"], [])
+        got = analyze(record((0, MARK, QUEUE, WAIT_TAKE)))
+        self.assertEqual(figures(got["queues"], "count", "max_items"), {QUEUE: (0, None)})
+
+    def test_mutex(self):
+        got = analyze(record(*WAITS))
+        self.assertEqual(figures(got["mutexes"], "name", "count", "hold_median_us", "hold_max_us",
+                                 "waits", "wait_max_us"), {MUTEX: ("bus", 1, 30, 30, 1, 9)})
+        self.assertEqual(got["queues"], [])
+
+    def test_wait_while_a_mutex_is_held(self):
+        got = analyze(record(run(0, A), (5, END, MUTEX, 0), run(10, B, A, True),
+                             (12, MARK, MUTEX, WAIT_TAKE), run(13, A, B), (25, BEGIN, MUTEX, 1)))
+        self.assertEqual(figures(got["mutexes"], "hold_max_us", "waits"), {MUTEX: (20, 0)})
+
+    def test_wait_before_the_recording(self):
+        got = analyze(record(*WAITS[:4], ns=None), record(*WAITS[4:]))
+        self.assertEqual(figures(got["mutexes"], "count", "waits"), {MUTEX: (1, 0)})
+
+    def test_mutex_taken_before_the_recording(self):
+        got = analyze(record(run(0, A), (1, END, MUTEX, 0), ns=None),
+                      record((5, BEGIN, MUTEX, 1), (6, END, MUTEX, 0), (8, BEGIN, MUTEX, 1)))
+        self.assertEqual(figures(got["mutexes"], "count", "hold_max_us"), {MUTEX: (1, 2)})
+
+    def test_mutex_across_lost_events(self):
+        got = analyze(record(run(0, A), (1, END, MUTEX, 0), (5, MARK, ID_CONTROL, 6),
+                             (5, MARK, 9), (9, BEGIN, MUTEX, 1)))
+        self.assertEqual(figures(got["mutexes"], "count", "hold_max_us"), {MUTEX: (1, None)})
+
+    def test_text(self):
+        out = report.text(analyze(record((0, BEGIN, QUEUE, 1), *WAITS[1:])))
+        self.assertIn("""\
+Queues   Added  Taken  Failed  Max items
+samples      1      0       0          1
+
+Mutexes  Count  Median hold us  Max hold us  Waits  Max wait us
+bus          1           30.00        30.00      1         9.00
+""", out)
+
+    def test_limits(self):
+        got = analyze(record(*WAITS, (100, BEGIN, QUEUE, 3), (101, MARK, QUEUE, FULL)))
+        with tempfile.NamedTemporaryFile("w", suffix=".toml") as f:
+            f.write("[samples]\nfailed = 0\nmax_items = 3\n"
+                    "[bus]\nhold_max_us = 29\nwaits = 1\nwait_max_us = 9\n")
+            f.flush()
+            self.assertEqual(limits.check(got, f.name, EVENTS), (5, [
+                "samples: failed is 1, above the limit of 0.",
+                "bus: hold_max_us is 30, above the limit of 29."]))
 
 
 class Convert(unittest.TestCase):
@@ -118,6 +197,19 @@ class Names(unittest.TestCase):
             path = os.path.join(folder, "t.ftr")
             capture.Writer(path, 1e6, EVENTS, {}).close()
             self.assertEqual(capture.read(path).events, EVENTS)
+
+    def test_names_file_keeps_the_queue_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, text = (os.path.join(folder, name) for name in ("t.ftr", "names.txt"))
+            writer = capture.Writer(path, 1e6, EVENTS, {})
+            writer.chunk(*record((0, BEGIN, QUEUE, 1)))
+            writer.close()
+            with open(text, "w", encoding="utf-8") as f:
+                f.write("1 fir\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cli.main(["report", path, "--names", text])
+            self.assertIn("samples", out.getvalue())
 
 
 if __name__ == "__main__":
