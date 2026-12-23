@@ -65,6 +65,6 @@ def from_file(path):
                 ident, name = int(fields[0], 0), fields[1].strip()
             except (ValueError, IndexError):
                 raise ToolError(f"{path}:{number} is not an ID and a name. "
-                                "Write it as in: 1 adc_isr") from None
+                                "Use the form `1 adc_isr`.") from None
             add(events, ident, Event(name), path)
     return events

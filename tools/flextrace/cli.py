@@ -154,25 +154,26 @@ def parser():
     ap.add_argument("--version", action="version", version=f"flextrace {__version__}")
     sub = ap.add_subparsers(required=True, metavar="COMMAND")
 
-    text = ("Record events from a running target through OpenOCD. The target is not reset or "
-            "halted without --reset.")
+    text = ("Record events from a running target through OpenOCD. The target keeps running "
+            "unless --reset is given.")
     p = sub.add_parser("record", help="record events from a target", description=text)
     p.add_argument("elf", help="the ELF file of the program on the target")
     p.add_argument("-o", "--output", metavar="FILE", default="trace.ftr",
                    help="capture file (default: %(default)s)")
     p.add_argument("-t", "--seconds", type=positive, metavar="S",
                    help="stop after this time (default: stop on Ctrl-C)")
-    p.add_argument("--until", metavar="EVENT", help="stop at this event, a name or an ID")
+    p.add_argument("--until", metavar="EVENT", help="stop at this event, given by name or ID")
     p.add_argument("--reset", action="store_true", help="reset the target first")
     p.add_argument("--open", action="store_true",
-                   help="show the recording in Perfetto in the default browser")
-    p.add_argument("--probe", choices=openocd.PROBES, help="kind of probe (default: search)")
+                   help="open the recording in Perfetto")
+    p.add_argument("--probe", choices=openocd.PROBES,
+                   help="debug probe (default: the first one found)")
     p.add_argument("--speed", type=int, default=4000, metavar="KHZ",
                    help="SWD clock (default: %(default)s)")
     p.add_argument("--openocd", metavar="PATH", default="openocd", help="the OpenOCD program")
     p.add_argument("--openocd-config", metavar="FILE", action="append", default=[],
-                   help="use this OpenOCD file for the probe and the target, "
-                        "in place of --probe and --speed. Can be repeated.")
+                   help="OpenOCD file for the probe and the target, "
+                        "in place of --probe and --speed (can be repeated)")
     p.add_argument("--server", metavar="HOST:PORT",
                    help="use the Tcl port of an OpenOCD that is already running")
     p.set_defaults(run=cmd_record)
@@ -190,7 +191,7 @@ def parser():
                    help="output file, or - for standard output "
                         "(default: the capture's name with .json)")
     p.add_argument("--open", action="store_true",
-                   help="show the trace in Perfetto in the default browser")
+                   help="open the trace in Perfetto")
     p.set_defaults(run=cmd_convert)
 
     text = "Print the settings and the event names of a program or a capture."

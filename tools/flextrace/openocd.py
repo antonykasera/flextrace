@@ -25,14 +25,14 @@ TARGET = ["swd newdap chip cpu -expected-id 0",
           "dap create chip.dap -chain-position chip.cpu",
           "target create chip.cpu cortex_m -dap chip.dap"]
 
-IN_USE = ("Another program uses the debug probe. Close it. If it is OpenOCD, its Tcl port can be "
-          "passed with --server.")
+IN_USE = ("Another program uses the debug probe. Close it, or pass the Tcl port of a running "
+          "OpenOCD with --server.")
 NO_TARGET = "The debug probe found no target. Check the wiring and the power."
 
 # text in OpenOCD's log and the message for it, checked in this order
 FAILURES = {
-    "LIBUSB_ERROR_ACCESS": "The debug probe could not be opened, because the user has no access "
-                           "to the USB device. Install the udev rules that come with OpenOCD.",
+    "LIBUSB_ERROR_ACCESS": "The current user has no access to the debug probe. Install the udev "
+                           "rules that come with OpenOCD.",
     "LIBUSB_ERROR_BUSY": IN_USE,
     "Resource busy": IN_USE,
     "Target voltage": NO_TARGET,          # ST-Link
