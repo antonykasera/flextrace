@@ -140,6 +140,7 @@ class Record(unittest.TestCase):
                       self.error("--openocd-config", "x.cfg", log="Info : a\nError: bad file"))
         self.assertIn("was not found. Install OpenOCD", self.error("--openocd", "/none/openocd"))
         self.assertIn("No OpenOCD server answered", self.error("--server", "localhost:1"))
+        self.assertIn("this is version 0.11.0.", self.error(version="0.11.0"))
 
 
 if __name__ == "__main__":

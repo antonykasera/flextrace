@@ -29,6 +29,10 @@ def run(command):
     global rtt
     print(command, flush=True)
     words = command.split()
+    if words[:2] == ["info", "commands"]:
+        return "" if "version" in FAKE else words[2]
+    if words[0] == "version":
+        return f"Open On-Chip Debugger {FAKE['version']} (2022-01-01)"
     if words[0] == "read_memory":
         address = int(words[1], 0)
         return " ".join(hex(memory.get(address + 4 * i, 0)) for i in range(int(words[3])))

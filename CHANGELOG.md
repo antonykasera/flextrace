@@ -1,5 +1,9 @@
 # flextrace changelog
 
+## Unreleased
+
+- `flextrace record` reports an OpenOCD older than 0.12. It used to report that the target's memory could not be read.
+
 ## v0.2.0 (2026-12-23)
 
 - `ftr_isr_enter()` and `ftr_isr_exit()` record the time spent in an interrupt handler. They take no ID.

@@ -127,6 +127,7 @@ class Stream:
 
 def record(elf, server, output, events, seconds=None, until=None, reset=False):
     """Write a capture file and return (events, lost, seconds)."""
+    server.check_version()
     target = Target(elf, server)
     target.check_program()
     if reset:

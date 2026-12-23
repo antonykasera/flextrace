@@ -72,6 +72,13 @@ class OpenOcd:
                             "Check the probe's USB cable.") from None
         return reply[:-1].decode(errors="replace")
 
+    def check_version(self):
+        # read_memory was added in 0.12
+        if not self.run("info commands read_memory"):
+            version = self.run("version").split()[3]
+            raise ToolError(f"OpenOCD 0.12 or later is required, and this is version {version}. "
+                            "Update OpenOCD, or pass the path of a newer one with --openocd.")
+
     def words(self, address, count):
         try:
             return [int(w, 0) for w in self.run(f"read_memory {address:#x} 32 {count}").split()]
