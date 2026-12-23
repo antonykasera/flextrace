@@ -41,12 +41,14 @@ host-test: $(HOST_BUILD)/test_runner
 tool-test: $(HOST_BUILD)/stream
 	FTR_STREAM=$(abspath $<) $(PYTHON) -B -m unittest discover -s test/tools
 
-CPUS       = m0plus m3 m4 m7 m33
+CPUS       = m0 m0plus m3 m4 m7 m33 m55
+CPU_m0     = -mcpu=cortex-m0 -mfloat-abi=soft
 CPU_m0plus = -mcpu=cortex-m0plus -mfloat-abi=soft
 CPU_m3     = -mcpu=cortex-m3 -mfloat-abi=soft
 CPU_m4     = -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16
 CPU_m7     = -mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16
 CPU_m33    = -mcpu=cortex-m33 -mfloat-abi=hard -mfpu=fpv5-sp-d16
+CPU_m55    = -mcpu=cortex-m55 -mfloat-abi=hard
 CROSS_OBJS = $(foreach c,$(CPUS),$(LIB_SRCS:%.c=$(BUILD)/cross/$(c)/%.o))
 
 define CROSS_RULE
