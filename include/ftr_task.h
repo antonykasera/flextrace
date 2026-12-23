@@ -28,6 +28,8 @@ extern uint32_t ftr_task_last;
 /* Return the number of a new task, or 0 when the table is full. */
 uint32_t ftr_task_create(const char *name);
 
+void ftr_task_rename(uint32_t task, const char *name);
+
 void ftr_task_delete(uint32_t task);
 
 FTR_INLINE void ftr_task_event(uint32_t kind, uint32_t task, uint32_t value) {

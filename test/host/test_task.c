@@ -117,3 +117,15 @@ void test_task_numbers(void) {
   ftr_task_delete(b + 1U);
   ASSERT_EQ(ftr_task_create("e"), b + 1U);
 }
+
+void test_task_rename(void) {
+  uint32_t task = 2U;
+  strcpy(ftr_task_names[2], "next");
+  ftr_task_rename(task, "a name of 21 letters.");
+  ASSERT_EQ(strcmp(ftr_task_names[1], "a name of 21 le"), 0);
+  ftr_task_rename(task, "short");
+  ASSERT_EQ(strcmp(ftr_task_names[1], "short"), 0);
+  ASSERT_EQ(ftr_task_names[1][FTR_TASK_NAME - 1U], 0);
+  ftr_task_rename(0, "x");
+  ASSERT_EQ(strcmp(ftr_task_names[2], "next"), 0);
+}

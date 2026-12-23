@@ -46,6 +46,11 @@ uint32_t ftr_task_create(const char *name) {
   uint32_t key = ftr_lock();
   uint32_t task = take();
   ftr_unlock(key);
+  ftr_task_rename(task, name);
+  return task;
+}
+
+void ftr_task_rename(uint32_t task, const char *name) {
   if (task != 0U) {
     char *to = ftr_task_names[task - 1U];
     for (uint32_t i = 0; i < FTR_TASK_NAME; i++) {
@@ -53,7 +58,6 @@ uint32_t ftr_task_create(const char *name) {
       name += *name != '\0';
     }
   }
-  return task;
 }
 
 void ftr_task_delete(uint32_t task) {
