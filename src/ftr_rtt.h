@@ -36,7 +36,7 @@ typedef struct {
 } FTR_Rtt;
 
 #define FTR_INFO_MAGIC 0x49525446U /* "FTRI" */
-#define FTR_FORMAT 2U
+#define FTR_FORMAT 3U
 
 typedef struct {
   uint32_t magic;
@@ -44,7 +44,10 @@ typedef struct {
   uint32_t clock_hz;
 } FTR_Info;
 
+#define FTR_TASK_NAME 16U /* bytes per name, with the final 0 */
+
 extern FTR_Rtt ftr_rtt;
 extern FTR_Info ftr_info;
+extern char ftr_task_names[][FTR_TASK_NAME];
 
 #endif /* FTR_RTT_H */

@@ -23,7 +23,7 @@ from flextrace.elf import Elf  # noqa: E402
 PROGRAM = os.environ["FTR_STREAM"]
 SYMBOLS = Elf(PROGRAM).symbols
 INFO, RTT = SYMBOLS["ftr_info"][0], SYMBOLS["ftr_rtt"][0]
-VALID = {INFO: record.MAGIC, INFO + 4: 2, INFO + 8: 72_000_000,
+VALID = {INFO: record.MAGIC, INFO + 4: 3, INFO + 8: 72_000_000,
          RTT: 0x47474553, RTT + 32: 64, record.CPUID: 0x410FC241}
 
 

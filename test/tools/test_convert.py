@@ -178,7 +178,7 @@ class CommandLine(unittest.TestCase):
         path = self.capture(record(None, (0, 0, 1, 0)), record(5, (2, fd.VALUE, 2, 30)))
         cap = capture.read(path)
         self.assertEqual(cap.chunks, [record(None, (0, 0, 1, 0)), record(5, (2, 3, 2, 30))])
-        self.assertEqual((cap.info["format"], cap.clock, cap.damage), (2, 1e6, 0))
+        self.assertEqual((cap.info["format"], cap.clock, cap.damage), (3, 1e6, 0))
         self.assertEqual(cap.events[2], Event("level", "%", 0.1))
 
     def test_cut_capture_file(self):

@@ -91,9 +91,9 @@ lint:
 	@for h in $(LIB_HDRS); do \
 		echo "  header $$h"; \
 		printf '#include "%s"\ntypedef int lint_tu;\n' $$h | \
-			$(HOST_CC) $(LINT) -I. -x c - || exit 1; \
+			$(HOST_CC) $(LINT) -DconfigUSE_TRACE_FACILITY=1 -I. -x c - || exit 1; \
 		printf '#include "%s"\n' $$h | \
-			$(HOST_CXX) -std=c++11 $(WARN) -Wpedantic -fsyntax-only -I. -x c++ - || exit 1; \
+			$(HOST_CXX) -std=c++11 $(WARN) -Wpedantic -fsyntax-only -DconfigUSE_TRACE_FACILITY=1 -I. -x c++ - || exit 1; \
 	done
 
 docs-check:

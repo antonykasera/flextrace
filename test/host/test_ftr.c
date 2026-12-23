@@ -58,7 +58,7 @@ void test_init(void) {
   ASSERT_EQ(ftr_rtt.up.wr, 0);
   ASSERT_EQ(ftr_rtt.up.rd, 0);
   ASSERT_EQ(memcmp(&ftr_info.magic, "FTRI", 4), 0);
-  ASSERT_EQ(ftr_info.format, 2);
+  ASSERT_EQ(ftr_info.format, 3);
   ASSERT_EQ(ftr_info.clock_hz, CLOCK);
 }
 

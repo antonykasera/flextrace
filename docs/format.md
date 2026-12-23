@@ -20,7 +20,7 @@ little-endian 32-bit words.
 | IDs | Use |
 | --- | --- |
 | 0x0000 to 0x3CFF | Application events |
-| 0x3D00 to 0x3DFF | Reserved |
+| 0x3D00 to 0x3DFF | Tasks, 0x3D00 plus the task number |
 | 0x3E00 to 0x3FEF | Interrupts, 0x3E00 plus the exception number |
 | 0x3FF0 to 0x3FFE | Reserved |
 | 0x3FFF | Control records |
@@ -35,6 +35,24 @@ record with the ID and the lower 16 bits.
 
 Control records of kinds 1 and 2 are reserved. The converter skips them.
 
+## Tasks
+
+Tasks have numbers from 1 to 254. Tasks that did not get a number share the
+number 0.
+
+| Kind | Meaning | Value |
+| --- | --- | --- |
+| 0 | The task became ready to run | 0 |
+| 1 | The task starts to run | The task that ran before |
+| 2 | The task is no longer ready. Not recorded for the running task. | 0 |
+
+The value of a begin record has these fields:
+
+| Bits | Content |
+| --- | --- |
+| 7:0 | Number of the task that ran before, or 0xFF for the first task that runs |
+| 8 | 1 if that task is still ready to run, 0 if it is blocked, suspended or deleted |
+
 ## Capture file
 
 A `.ftr` file starts with a line of JSON.
@@ -42,7 +60,7 @@ A `.ftr` file starts with a line of JSON.
 | Key | Content |
 | --- | --- |
 | `type` | `flextrace capture`, the first key in the file |
-| `format` | Version of the capture format, 2. Version 1 has no 32-bit samples. |
+| `format` | Version of the capture format, 3. Version 2 has no tasks, and version 1 also has no 32-bit samples. |
 | `flextrace` | Version of the tool that wrote the file |
 | `clock_hz` | Frequency of the timestamps in Hz |
 | `events` | List of objects with `id`, `name`, `unit` and `scale` |
@@ -74,8 +92,14 @@ writes them before the RTT control block becomes valid.
 | Word | Content |
 | --- | --- |
 | 0 | `FTRI` in ASCII |
-| 1 | Format version, 2. Version 1 has no 32-bit samples. |
+| 1 | Format version, 3. Version 2 has no tasks, and version 1 also has no 32-bit samples. |
 | 2 | Frequency of the timestamps in Hz |
+
+## Task names
+
+The global symbol `ftr_task_names` is an array of NUL-terminated names with 16
+bytes per name. The first name belongs to task 1, and unused entries are empty.
+Programs without tasks do not have the symbol.
 
 ## Event names
 

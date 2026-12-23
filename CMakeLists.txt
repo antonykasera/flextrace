@@ -19,7 +19,7 @@ if(NOT DEFINED FLEXTRACE_DEFINES)
   set(FLEXTRACE_DEFINES "")
 endif()
 
-add_library(flextrace STATIC src/ftr.c)
+add_library(flextrace STATIC src/ftr.c src/ftr_task.c)
 add_library(flextrace::flextrace ALIAS flextrace)
 target_include_directories(flextrace PUBLIC "${PROJECT_SOURCE_DIR}/include")
 target_compile_features(flextrace PUBLIC c_std_11)

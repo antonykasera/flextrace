@@ -13,7 +13,7 @@ import time
 from . import capture, openocd
 from .errors import ToolError
 
-MAGIC, FORMAT = 0x49525446, 2  # "FTRI"
+MAGIC = 0x49525446  # "FTRI"
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
@@ -56,9 +56,9 @@ class Target:
                 raise ToolError("The firmware has not called ftr_init. Call it before the first "
                                 "event, or record from the reset with --reset.")
             time.sleep(0.02)
-        if version > FORMAT:
+        if version > capture.FORMAT:
             raise ToolError(f"The firmware uses trace format {version}, and this version of "
-                            f"flextrace reads formats up to {FORMAT}. Update flextrace.")
+                            f"flextrace reads formats up to {capture.FORMAT}. Update flextrace.")
         if clock == 0:
             raise ToolError("The clock_hz argument of ftr_init is 0. Pass the frequency of the "
                             "timestamps.")

@@ -14,7 +14,7 @@ from .names import Event
 
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
-FORMAT = 2
+FORMAT = 3
 CHUNK = struct.Struct("<QI")  # arrival time in nanoseconds, number of bytes
 BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
