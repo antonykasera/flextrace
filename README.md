@@ -54,11 +54,12 @@ int main(void) {
 }
 ```
 
-With this firmware running on the target, record two seconds of events and open
-them in Perfetto:
+With this firmware running on the target, install the command, record two seconds
+of events and open them in Perfetto:
 
 ```sh
-python3 tools/flextrace record firmware.elf -t 2 --open
+pipx install flextrace
+flextrace record firmware.elf -t 2 --open
 ```
 
 Events with the same ID share a track. The recording is saved in `trace.ftr`.
@@ -87,7 +88,7 @@ in the browser. The trace is not uploaded. To keep a file for Perfetto, convert
 the recording to JSON:
 
 ```sh
-python3 tools/flextrace convert trace.ftr -o trace.json
+flextrace convert trace.ftr -o trace.json
 ```
 
 ## API
@@ -193,7 +194,8 @@ target_link_libraries(app PRIVATE flextrace::flextrace)
 ```
 
 The library needs a GCC or clang compiler. The `flextrace` command needs Python
-3.11 or later, and OpenOCD 0.12 or later to record.
+3.11 or later, and OpenOCD 0.12 or later to record. It also runs from a checkout
+without being installed, as `python3 lib/flextrace/tools/flextrace`.
 
 A project can keep a copy of `include/ftr.h` and define `FTR_DISABLE` to build
 without the rest of flextrace. The trace calls then compile to no code.

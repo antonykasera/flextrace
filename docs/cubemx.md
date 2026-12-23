@@ -95,9 +95,10 @@ void SysTick_Handler(void)
 
 ## Recording
 
-Flash the program and close the debugger, which holds the ST-Link. Then record
-from the project folder with the ELF file of the build:
+Flash the program and close the debugger, which holds the ST-Link. Then install
+the command and record with the ELF file of the build:
 
 ```sh
-python3 lib/flextrace/tools/flextrace record build/Debug/blink.elf -t 2 --open
+pipx install flextrace
+flextrace record build/Debug/blink.elf -t 2 --open
 ```
