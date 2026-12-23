@@ -1,6 +1,6 @@
 # flextrace changelog
 
-## Unreleased
+## v0.2.0 (2026-12-23)
 
 - `ftr_isr_enter()` and `ftr_isr_exit()` record the time spent in an interrupt handler. They take no ID.
 - The `flextrace` command names interrupts after their handlers, which it finds in the vector table of the program.
