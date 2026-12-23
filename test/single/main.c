@@ -25,5 +25,8 @@ int main(void) {
   ftr_begin_arg(WORK, 3);
   ftr_mark_arg(WORK, 3);
   ftr_mark(FTR_ID_MAX + 1U);
+#ifdef __cplusplus
+  ftr::Span span(WORK);
+#endif
   return 0;
 }

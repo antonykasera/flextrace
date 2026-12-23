@@ -9,9 +9,13 @@
 #include "ftr.h"
 #include "ftr_rtt.h"
 #include "test_assert.h"
+#include <stdbool.h>
 #include <string.h>
 
 #define CLOCK 72000000U
+
+void span_early_return(bool early);
+void span_argument(void);
 
 typedef struct {
   uint32_t time;
@@ -122,6 +126,23 @@ void test_value32_lost(void) {
   ASSERT_EQ(e[0].event, event(0, 0x3FFF, 2));
   ASSERT_EQ(e[1].event, event(3, 0x3FFF, 1));
   ASSERT_EQ(e[2].event, event(3, 3, 2));
+}
+
+void test_span(void) {
+  static uint32_t buf[64];
+  Event e[8];
+  ftr_init(buf, sizeof buf, CLOCK);
+  span_early_return(false);
+  span_early_return(true);
+  span_argument();
+  ASSERT_EQ(drain(e, 8), 7);
+  ASSERT_EQ(e[0].event, event(1, 1, 0));
+  ASSERT_EQ(e[1].event, event(0, 2, 0));
+  ASSERT_EQ(e[2].event, event(2, 1, 0));
+  ASSERT_EQ(e[3].event, event(1, 1, 0));
+  ASSERT_EQ(e[4].event, event(2, 1, 0));
+  ASSERT_EQ(e[5].event, event(1, 0x3CFF, 0xFFFF));
+  ASSERT_EQ(e[6].event, event(2, 0x3CFF, 0));
 }
 
 void test_isr(void) {

@@ -204,6 +204,19 @@ Perfetto does not show them.
 
 A sample from `ftr_value32` takes the space of two events in the buffer.
 
+In C++, `ftr::Span` opens a span that closes at the end of the scope. It takes
+the ID and an optional argument.
+
+```cpp
+int32_t halve(int32_t x) {
+  ftr::Span span(TRACE_HALVE);
+  if (x < 0) {
+    return 0;
+  }
+  return x / 2;
+}
+```
+
 The functions can be called from thread mode and from interrupts, except NMI
 and HardFault. They mask interrupts while they write an event.
 

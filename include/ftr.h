@@ -212,6 +212,26 @@ FTR_INLINE void ftr_isr_exit(void) { ftr_isr_event(FTR_KIND_END); }
 
 #ifdef __cplusplus
 }
+
+namespace ftr {
+
+/** Span that closes at the end of the scope. */
+class Span {
+public:
+  /** Open the span with an optional argument. */
+  explicit Span(uint32_t id, uint16_t arg = 0U) : id_(id) {
+    ftr_begin_arg(id, arg);
+  }
+  ~Span() { ftr_end(id_); }
+
+  Span(const Span &) = delete;
+  Span &operator=(const Span &) = delete;
+
+private:
+  uint32_t id_;
+};
+
+} // namespace ftr
 #endif
 
 #endif /* FTR_H */

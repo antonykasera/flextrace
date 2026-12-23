@@ -8,6 +8,7 @@
 - `ftr_begin_arg()` and `ftr_mark_arg()` record a 16-bit argument with a span or a mark. Perfetto shows it in the details of the event.
 - `ftr_value32()` records a 32-bit sample, which takes the space of two events in the buffer.
 - The trace format is now version 2. The `flextrace` command must be updated to 0.2.0 to record firmware built with this release.
+- In C++, `ftr::Span` records a span that closes at the end of the scope.
 - `flextrace report` prints the CPU load, the times of the spans and the ranges of the values in a capture. With `--json`, it writes them as JSON.
 - `flextrace report --limits` compares a report with limits in a TOML file. It exits with status 3 if one is exceeded.
 

@@ -24,10 +24,14 @@ HOST_CFLAGS = $(STD) $(WARN) -O2 -g -Iinclude -Isrc \
 TEST_SRCS   = $(wildcard test/host/*.c)
 TEST_HDRS   = $(wildcard test/host/*.h src/*.h) $(LIB_HDRS)
 
-$(HOST_BUILD)/test_runner: $(TEST_SRCS) $(LIB_SRCS) $(TEST_HDRS)
+$(HOST_BUILD)/span.o: test/host/span.cpp $(LIB_HDRS)
+	@mkdir -p $(@D)
+	$(HOST_CXX) -std=c++11 $(WARN) -O2 -g -Iinclude -fno-exceptions -c $< -o $@
+
+$(HOST_BUILD)/test_runner: $(TEST_SRCS) $(LIB_SRCS) $(TEST_HDRS) $(HOST_BUILD)/span.o
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_CFLAGS) -Itest/host -include test/host/test_trap.h \
-		$(TEST_SRCS) $(LIB_SRCS) -o $@
+		$(TEST_SRCS) $(LIB_SRCS) $(HOST_BUILD)/span.o -o $@
 
 $(HOST_BUILD)/stream: test/tools/stream.c $(LIB_SRCS) $(TEST_HDRS)
 	@mkdir -p $(@D)
