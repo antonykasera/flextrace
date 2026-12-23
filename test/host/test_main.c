@@ -37,6 +37,8 @@ void test_lost_saturates(void);
 void test_stop(void);
 void test_stop_with_a_full_buffer(void);
 void test_partial_read(void);
+void test_read(void);
+void test_read_after_a_partial_read(void);
 void test_asserts(void);
 void test_systick_pending(void);
 void test_systick_reload_between_reads(void);
@@ -64,6 +66,8 @@ int main(void) {
   TEST_RUN(test_stop);
   TEST_RUN(test_stop_with_a_full_buffer);
   TEST_RUN(test_partial_read);
+  TEST_RUN(test_read);
+  TEST_RUN(test_read_after_a_partial_read);
   TEST_RUN(test_asserts);
   TEST_RUN(test_systick_pending);
   TEST_RUN(test_systick_reload_between_reads);

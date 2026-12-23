@@ -127,6 +127,30 @@ void ftr_write32(uint32_t event, uint32_t value) {
   write_event(EVENT_UPPER | (value >> 16), event | (value & 0xFFFFU));
 }
 
+size_t ftr_read(void *dst, size_t size) {
+  FTR_ASSERT(dst != NULL);
+  if (ftr_info.magic == 0U) {
+    return 0U;
+  }
+#ifdef FTR_KEEP_LATEST
+  FTR_ASSERT(ftr_info.mask == 0U);
+#endif
+  uint32_t mask = ftr_rtt.up.size - 1U;
+  /* a debugger can leave the offset inside an event */
+  uint32_t rd = (ftr_rtt.up.rd + EVENT_SIZE - 1U) & ~(EVENT_SIZE - 1U) & mask;
+  uint32_t wr = ftr_rtt.up.wr;
+  size_t n = 0U;
+  ftr_barrier();
+  for (; rd != wr && size - n >= EVENT_SIZE; n += EVENT_SIZE) {
+    /* with -ffreestanding, memcpy would be a call */
+    __builtin_memcpy((char *)dst + n, &ftr_rtt.up.buf[rd / 4U], EVENT_SIZE);
+    rd = (rd + EVENT_SIZE) & mask;
+  }
+  ftr_barrier();
+  ftr_rtt.up.rd = rd;
+  return n;
+}
+
 void ftr_stop(void) { ftr_info.mask = 0U; }
 
 void ftr_start(void) {

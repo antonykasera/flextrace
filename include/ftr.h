@@ -116,6 +116,13 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
  */
 bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz);
 
+/**
+ * Move up to size bytes of whole events from the buffer to dst, and return the
+ * number of bytes. Must not be used while a debugger reads the buffer. With
+ * `FTR_KEEP_LATEST`, the trace must be stopped.
+ */
+size_t ftr_read(void *dst, size_t size);
+
 /** Stop the trace. NMI and HardFault handlers can also call it. */
 void ftr_stop(void);
 
@@ -152,6 +159,12 @@ FTR_INLINE bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz) {
   (void)size;
   (void)clock_hz;
   return false;
+}
+
+FTR_INLINE size_t ftr_read(void *dst, size_t size) {
+  (void)dst;
+  (void)size;
+  return 0U;
 }
 
 FTR_INLINE void ftr_stop(void) {}

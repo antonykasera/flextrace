@@ -19,6 +19,7 @@ int main(void) {
   }
   ftr_tick();
   ftr_stop();
+  (void)ftr_read(buf, sizeof buf);
   ftr_start();
   ftr_isr_enter();
   ftr_isr_exit();

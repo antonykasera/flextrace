@@ -25,6 +25,9 @@ static uint32_t ring[8]; /* holds 3 events */
 uint32_t ftr_time(void) { return clock_now++; }
 
 void test_trap(const char *file, int line) {
+  if (test_trap_at != NULL) {
+    longjmp(*test_trap_at, 1);
+  }
   printf("FTR_ASSERT failed at %s:%d\n", file, line);
   abort();
 }
@@ -106,6 +109,9 @@ static void test_recover(void) {
   ASSERT_EQ(held_event(0), event(0, 3, 0));
   ASSERT_EQ(held_event(2), event(0, 5, 0));
   ASSERT_EQ(reset_and_recover(), true);
+  uint32_t out[2];
+  ASSERT_EQ(ftr_read(out, sizeof out), 8);
+  ASSERT_EQ(out[1], event(0, 3, 0));
   ftr_init(ring, sizeof ring, 1U);
   ASSERT_EQ(ftr_info.recovered, 0);
   ftr_mark(8);
@@ -157,6 +163,25 @@ static void test_names(void) {
   ASSERT_EQ(ftr_queue_names[15][0], 0);
 }
 
+static void test_read(void) {
+  uint32_t out[8];
+  memset(&ftr_info, 0, sizeof ftr_info);
+  memset(&ftr_rtt, 0x55, sizeof ftr_rtt);
+  ASSERT_EQ(ftr_read(out, sizeof out), 0);
+  ftr_init(ring, sizeof ring, 1U);
+  for (uint32_t i = 1; i <= 5U; i++) {
+    ftr_mark(i);
+  }
+  ASSERT_TRAPS(ftr_read(out, sizeof out));
+  ftr_stop();
+  ASSERT_EQ(ftr_read(out, 16), 16);
+  ASSERT_EQ(out[1], event(0, 3, 0));
+  ASSERT_EQ(ftr_read(out, sizeof out), 8);
+  ASSERT_EQ(out[1], event(0, 5, 0));
+  ASSERT_EQ(ftr_read(out, sizeof out), 0);
+  ASSERT_EQ(reset_and_recover(), false);
+}
+
 int main(void) {
   TEST_RUN(test_latest_events);
   TEST_RUN(test_value32);
@@ -164,6 +189,7 @@ int main(void) {
   TEST_RUN(test_recover);
   TEST_RUN(test_recover_rejects);
   TEST_RUN(test_names);
+  TEST_RUN(test_read);
   printf("\n%u tests, %u failed, %u checks failed\n", tests_run, tests_failed,
          checks_failed);
   return tests_failed == 0U ? 0 : 1;

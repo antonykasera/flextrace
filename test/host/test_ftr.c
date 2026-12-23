@@ -42,6 +42,8 @@ static size_t drain(Event *out, size_t max) {
 }
 
 void test_before_init(void) {
+  Event e;
+  ASSERT_EQ(ftr_read(&e, sizeof e), 0);
   ftr_start();
   ftr_mark(1);
   ASSERT_EQ(ftr_rtt.up.wr, 0);
@@ -253,7 +255,44 @@ void test_partial_read(void) {
   ASSERT_EQ(ftr_rtt.up.wr, 0);
 }
 
+void test_read(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring, CLOCK);
+  ASSERT_EQ(ftr_read(e, sizeof e), 0);
+  uint32_t written = 0, seen = 0;
+  for (size_t size = 0; size < 40U; size++) {
+    while (written < seen + 3U) {
+      clock_now = 1000U + written;
+      ftr_mark_arg(1, (uint16_t)written++);
+    }
+    size_t want = size < 24U ? size / 8U : 3U;
+    memset(e, 0xAA, sizeof e);
+    ASSERT_EQ(ftr_read(e, size), 8U * want);
+    for (size_t i = 0; i < want; i++, seen++) {
+      ASSERT_EQ(e[i].time, 1000U + seen);
+      ASSERT_EQ(e[i].event, event(0, 1, seen));
+    }
+    ASSERT_EQ(e[want].time, 0xAAAAAAAA);
+  }
+}
+
+void test_read_after_a_partial_read(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring, CLOCK);
+  ftr_mark(1);
+  ftr_mark(2);
+  ftr_rtt.up.rd = 1;
+  ASSERT_EQ(ftr_read(e, sizeof e), 8);
+  ASSERT_EQ(e[0].event, event(0, 2, 0));
+  ftr_mark(3);
+  ftr_mark(4);
+  ftr_rtt.up.rd = 25;
+  ASSERT_EQ(ftr_read(e, sizeof e), 0);
+  ASSERT_EQ(ftr_rtt.up.rd, 0);
+}
+
 void test_asserts(void) {
+  ASSERT_TRAPS(ftr_read(NULL, 8));
   ASSERT_TRAPS(ftr_init(NULL, 32, CLOCK));
   ASSERT_TRAPS(ftr_init(ring, 16, CLOCK));
   ASSERT_TRAPS(ftr_init(ring, 48, CLOCK));
