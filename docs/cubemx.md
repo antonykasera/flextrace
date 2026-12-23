@@ -17,18 +17,13 @@ git -C lib/flextrace checkout v0.2.0
 ### CMake
 
 In the project's `CMakeLists.txt`, add the library after the CubeMX sources and
-link it:
+link it to `stm32cubemx`. The application, the drivers and FreeRTOS use this
+target.
 
 ```cmake
 add_subdirectory(cmake/stm32cubemx)
 add_subdirectory(lib/flextrace)
-```
-
-```cmake
-target_link_libraries(${CMAKE_PROJECT_NAME}
-    stm32cubemx
-    flextrace::flextrace
-)
+target_link_libraries(stm32cubemx INTERFACE flextrace::flextrace)
 ```
 
 ### Makefile
@@ -89,6 +84,38 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 0 */
   ftr_tick();
   /* USER CODE END SysTick_IRQn 0 */
+```
+
+## FreeRTOS
+
+To record the tasks, include `ftr_freertos.h` in `FreeRTOSConfig.h`:
+
+```c
+/* USER CODE BEGIN Defines */
+#include "ftr_freertos.h"
+/* USER CODE END Defines */
+```
+
+On a Cortex-M0, M0+ or M23, CMSIS-RTOS v2 defines the SysTick handler. Add these
+lines after the include to replace it:
+
+```c
+#undef USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION
+#define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 1
+```
+
+Then define the handler in `main.c`:
+
+```c
+/* USER CODE BEGIN 4 */
+void xPortSysTickHandler(void);
+
+void SysTick_Handler(void)
+{
+  ftr_tick();
+  xPortSysTickHandler();
+}
+/* USER CODE END 4 */
 ```
 
 ## Recording

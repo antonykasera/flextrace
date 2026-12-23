@@ -136,8 +136,9 @@ load [%]    999    0  24.98   50
 `Busy` is the CPU load if all the work runs in spans and the idle loop is outside
 them. When events are lost, the gap is left out of the shares and the times.
 
-The shares assume that spans nest. With an RTOS, a task switch inside a span
-makes them wrong.
+The shares assume that spans nest. The tasks of [FreeRTOS](#freertos) are
+recorded, and spans are followed per task. With another RTOS, a task switch
+inside a span makes the shares wrong.
 
 With `--json`, the report is printed as JSON for scripts.
 
@@ -170,11 +171,12 @@ missing from the recording also fails the check.
 | Limit | Applies to |
 | --- | --- |
 | `busy_percent`, `lost` | The recording, at the top of the file |
-| `self_percent`, `total_percent` | Spans |
-| `min_us`, `median_us`, `p99_us`, `max_us` | Length of spans |
+| `self_percent`, `total_percent` | Spans and tasks |
+| `min_us`, `median_us`, `p99_us`, `max_us` | Length of spans. Tasks have `median_us` and `max_us`, for the length of a run. |
+| `wait_median_us`, `wait_p99_us`, `wait_max_us` | Time that tasks wait for the CPU |
 | `period_min_us`, `period_median_us`, `period_max_us` | Time between the starts of spans, or between marks |
 | `min`, `mean`, `max` | Values |
-| `count` | Number of events |
+| `count` | Number of events, or runs of a task |
 
 `count`, `min`, `min_us` and `period_min_us` are lower limits. The others are
 upper limits.
@@ -268,6 +270,88 @@ On a Cortex-M7 or M55 with the data cache enabled, the probe can read data that
 the cache has not written back. Place the buffer in non-cacheable memory, and
 set `FTR_SECTION` to a linker section in such memory.
 
+## FreeRTOS
+
+`ftr_freertos.h` records which task runs and which tasks are ready to run.
+Include it at the end of `FreeRTOSConfig.h`:
+
+```c
+#define configUSE_TRACE_FACILITY 1
+#include "ftr_freertos.h"
+```
+
+Call `ftr_init` before the scheduler starts. In Perfetto, a task has a track
+that shows when it was running, and when it was ready while another task had the
+CPU. The names come from `xTaskCreate` and are cut after 15 characters.
+
+The header defines the FreeRTOS trace macros for tasks, and the application must
+not call `vTaskSetTaskNumber`. Kernels that run on several cores are not
+supported. It has been tested with FreeRTOS V10.3.1, V10.5.1 and V11.1.0.
+
+The example in `examples/freertos` runs on a Blue Pill and needs a copy of
+[FreeRTOS-Kernel](https://github.com/FreeRTOS/FreeRTOS-Kernel):
+
+```sh
+cd examples/freertos
+make flash FREERTOS=<path>
+make trace FREERTOS=<path>
+```
+
+The report has a table of the tasks:
+
+```
+Busy:      37.6%
+
+Tasks    Runs  Self %  Total %  Median us  Max us  Median wait us  Max wait us
+IDLE     7315    62.4     62.9     883.04  883.04               -            -
+display  1508    12.6     12.7     883.04  883.04           45.25      2311.92
+filter   1875    12.6     12.7     880.00  883.04           12.43        12.43
+control  9991    11.7     11.7     116.96  122.18            4.33         4.33
+```
+
+| Figure | Meaning |
+| --- | --- |
+| Busy | Share of the recording outside the idle task, or in an interrupt handler with trace calls |
+| Runs | Number of times the task was switched in |
+| Self % | Share of the recording in which the task ran, without the interrupts inside it |
+| Total % | Share of the recording in which the task was switched in |
+| Median us | Length of a run, until the next task switch |
+| Median wait us | Time from the task becoming ready until it runs. The waits of a preempted task are not included. |
+
+Spans belong to the task that opened them. Their `Self %` does not include the
+time of other tasks, while their length and `Total %` do.
+
+With the header, a task switch takes 94 cycles more and making a task ready
+takes 54 more. This was measured with FreeRTOS V11.1.0 under the conditions in
+[Performance](#performance). The task records add about 600 bytes of flash and
+280 bytes of RAM.
+
+Up to 16 tasks have a name, or the number set with `FTR_TASKS`. The number of a
+deleted task is used again. Other tasks are shown together as `other tasks`.
+
+### SysTick timestamps
+
+On a Cortex-M0, M0+ or M23, the application defines the SysTick handler and
+calls the kernel from it:
+
+```c
+void xPortSysTickHandler(void);
+
+void SysTick_Handler(void) {
+  ftr_tick();
+  xPortSysTickHandler();
+}
+```
+
+`FreeRTOSConfig.h` must not define `xPortSysTickHandler` as `SysTick_Handler`.
+Some ports, such as the Cortex-M0 port of V11.1.0, define `SysTick_Handler`
+themselves. For these ports, add this line to `FreeRTOSConfig.h` and place the
+handler in a file that does not include `FreeRTOS.h`:
+
+```c
+#define SysTick_Handler xPortSysTickHandler
+```
+
 ## Performance
 
 The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
@@ -295,6 +379,7 @@ Define these macros for the whole build:
 | `FTR_SYSTICK_TIME` | Takes timestamps from SysTick on cores with a DWT counter |
 | `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` |
 | `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
+| `FTR_TASKS` | Number of tasks with a name, 16 by default and at most 254 |
 | `FTR_ASSERT_FAIL(file, line)` | Called when an assertion fails, a trap by default |
 | `FTR_DISABLE_ASSERT` | Compiles the assertions out |
 
