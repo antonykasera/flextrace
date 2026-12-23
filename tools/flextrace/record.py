@@ -14,11 +14,16 @@ from . import capture, names, openocd
 from .errors import ToolError
 
 MAGIC = 0x49525446  # "FTRI"
-TASK_NAME = 16  # bytes per name in ftr_task_names
-HEADER_ROOM = 150  # bytes that a task can take in the header of a capture
+ENTRY = 16  # bytes per entry in ftr_task_names and ftr_queue_names
+QUEUE_TYPES = {1: "queue", 2: "semaphore", 3: "mutex"}
+HEADER_ROOM = 180  # bytes that an entry can take in the header of a capture
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
+
+
+def text(entry):
+    return entry.split(b"\0")[0].decode(errors="replace")
 
 
 class Target:
@@ -66,18 +71,31 @@ class Target:
                             "timestamps.")
         return clock
 
-    def task_slots(self):
-        return self.elf.symbols.get("ftr_task_names", (0, 0))[1] // TASK_NAME
+    def slots(self):
+        """Return the number of tasks and queues that can have a name."""
+        return sum(self.elf.symbols.get(table, (0, 0))[1] // ENTRY
+                   for table in ("ftr_task_names", "ftr_queue_names"))
 
-    def tasks(self):
-        slots, events = self.task_slots(), {}
-        if slots:
-            words = self.server.words(self.elf.symbols["ftr_task_names"][0], slots * TASK_NAME // 4)
-            data = struct.pack(f"<{len(words)}I", *words)
-            for slot in range(slots):
-                name = data[slot * TASK_NAME:][:TASK_NAME].split(b"\0")[0]
-                if name:
-                    events[names.ID_TASK + slot + 1] = names.Event(name.decode(errors="replace"))
+    def table(self, name):
+        """Yield (number, entry) for a table in the firmware."""
+        address, size = self.elf.symbols.get(name, (0, 0))
+        if size:
+            words = self.server.words(address, size // 4)
+            yield from enumerate(struct.iter_unpack(f"{ENTRY}s", struct.pack(f"<{size // 4}I",
+                                                                             *words)), 1)
+
+    def names(self):
+        """Return {id: Event} for the tasks and the queues of an RTOS."""
+        events = {}
+        for number, (entry,) in self.table("ftr_task_names"):
+            name = text(entry)
+            if name:
+                events[names.ID_TASK + number] = names.Event(name)
+        for number, (entry,) in self.table("ftr_queue_names"):
+            kind = QUEUE_TYPES.get(entry[-1])
+            if kind:
+                events[names.ID_QUEUE + number] = names.Event(text(entry) or f"{kind} {number}",
+                                                              type=kind)
         return events
 
     def pending(self):
@@ -154,7 +172,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
     print(f"Recording {info['program']} on a {info['core']}, timestamps at {clock / 1e6:g} MHz."
           + ("" if seconds else " Press Ctrl-C to stop."), flush=True)
 
-    events = {**events, **target.tasks()}
+    events = {**events, **target.names()}
     stream = Stream(target)
     count = lost = 0
     live = False  # true after the first event recorded since the start
@@ -165,7 +183,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         while not done and (seconds is None or time.monotonic() - begin < seconds):
             for ns, data in stream.read():
                 writer = writer or capture.Writer(output, clock, events, info,
-                                                  target.task_slots() * HEADER_ROOM)
+                                                  target.slots() * HEADER_ROOM)
                 for at in range(4, len(data), capture.RECORD):
                     event, = struct.unpack_from("<I", data, at)
                     ident, kind = event >> 16 & 0x3FFF, event >> 30
@@ -185,8 +203,8 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
     finally:
         if writer:
             try:
-                # tasks can have been created during the recording
-                writer.rename({**events, **target.tasks()})
+                # tasks and queues can have been created during the recording
+                writer.rename({**events, **target.names()})
             except ToolError:
                 pass
             writer.close()

@@ -22,7 +22,8 @@ from flextrace.elf import Elf  # noqa: E402
 
 PROGRAM = os.environ["FTR_STREAM"]
 SYMBOLS = Elf(PROGRAM).symbols
-INFO, RTT, TASKS = (SYMBOLS[s][0] for s in ("ftr_info", "ftr_rtt", "ftr_task_names"))
+INFO, RTT, TASKS, QUEUES = (SYMBOLS[s][0] for s in (
+    "ftr_info", "ftr_rtt", "ftr_task_names", "ftr_queue_names"))
 VALID = {INFO: record.MAGIC, INFO + 4: 3, INFO + 8: 72_000_000,
          RTT: 0x47474553, RTT + 32: 64, record.CPUID: 0x410FC241}
 
@@ -95,7 +96,7 @@ class Record(unittest.TestCase):
 
     def test_task_names(self):
         def table(*entries):
-            data = b"".join(name.ljust(record.TASK_NAME, b"\0") for name in entries)
+            data = b"".join(name.ljust(record.ENTRY, b"\0") for name in entries)
             return {TASKS + 4 * i: word
                     for i, (word,) in enumerate(struct.iter_unpack("<I", data))}
         early = VALID | table(b"control", b"", b"old")
@@ -109,6 +110,24 @@ class Record(unittest.TestCase):
             self.assertEqual((got.pop(0x3D01), got.pop(0x3D03), len(list(cap.records()))),
                              ("control", name, 1))
             self.assertEqual(got, {0x3D02: "caf" + 12 * "\ufffd"} if name == "new" else {})
+
+    def test_queue_names(self):
+        entries = b"samples".ljust(15, b"\0") + b"\1" + bytes(15) + b"\3" + b"old".ljust(16, b"\0")
+        memory = VALID | {QUEUES + 4 * i: word
+                          for i, (word,) in enumerate(struct.iter_unpack("<I", entries))}
+        self.run_tool("-t", "0.3", memory=memory, stream=[event(1, 0x3C01, 1, 1)])
+        got = {i: (e.name, e.type) for i, e in capture.read(self.output).events.items()
+               if i >= 0x3C00}
+        self.assertEqual(got, {0x3C01: ("samples", "queue"), 0x3C02: ("mutex 2", "mutex")})
+
+    def test_many_late_names(self):
+        tasks = b"".join(b"%-15d\0" % i for i in range(16)).replace(b" ", b"\xe9")
+        queues = b"".join(b"%-14d\0\2" % i for i in range(16)).replace(b" ", b"\xe9")
+        late = {start + 4 * i: word for start, data in ((TASKS, tasks), (QUEUES, queues))
+                for i, (word,) in enumerate(struct.iter_unpack("<I", data))}
+        self.run_tool("-t", "0.3", stream=[event(1, 1)], after_stream=late)
+        got = [i for i in capture.read(self.output).events if i >= 0x3C00]
+        self.assertEqual(len(got), 32)
 
     def test_time_and_lost_events(self):
         code, _, err = self.run_tool("-t", "0.4", stream=[event(1, 0x3FFF, 0, 9) + event(1, 1)
