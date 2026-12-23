@@ -109,9 +109,42 @@ void HardFault_Handler(void) {
 ```
 
 `flextrace record` waits for `ftr_stop` and saves the events in the buffer. It
-can also be started after the fault, if the target has not been reset. With `-t`
-or Ctrl-C, it saves the events of a trace that is still running, and the trace
-continues with an empty buffer. The `--until` option is not supported.
+can also be started after the fault. With `-t` or Ctrl-C, it saves the events of
+a trace that is still running, and the trace continues with an empty buffer. The
+`--until` option is not supported.
+
+### Events from before a reset
+
+`ftr_recover` keeps the events of a program that was reset by a watchdog or a
+fault handler. The buffer must be in RAM that the startup code does not clear:
+
+```c
+static uint32_t trace_buf[1024] __attribute__((section(".noinit")));
+
+void trace_start(void) {
+  if (!ftr_recover(trace_buf, sizeof trace_buf, SystemCoreClock)) {
+    ftr_init(trace_buf, sizeof trace_buf, SystemCoreClock);
+  }
+}
+```
+
+Define `FTR_KEEP_LATEST` and set `FTR_NOINIT_SECTION` to `".noinit"` for the whole
+build. The control block and the names of tasks and queues are then placed in
+that section. The linker script needs an output section for it after `.bss`:
+
+```
+.noinit (NOLOAD) :
+{
+  *(.noinit*)
+} > RAM
+```
+
+If `ftr_recover` returns true, the buffer keeps the old events and new events are
+discarded. `flextrace record` saves the old events, and the next reset starts a
+new trace. With `--reset`, it discards them and records a new trace.
+
+Call `ftr_recover` before the first task is created. The events are lost when the
+RAM loses power. `ftr_recover` has been tested on an STM32F103.
 
 ## Reports
 
@@ -522,6 +555,7 @@ Define these macros for the whole build:
 | `FTR_SYSTICK_TIME` | Takes timestamps from SysTick on cores with a DWT counter |
 | `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` |
 | `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
+| `FTR_NOINIT_SECTION` | Linker section for data that a reset must not clear. See [Events from before a reset](#events-from-before-a-reset). |
 | `FTR_TASKS` | Number of tasks with a name, 16 by default and at most 254 |
 | `FTR_QUEUES` | Number of queues, semaphores and mutexes that are recorded, 16 by default and at most 255 |
 | `FTR_ASSERT_FAIL(file, line)` | Called when an assertion fails, a trap by default |

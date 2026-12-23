@@ -3,6 +3,7 @@
 ## Unreleased
 
 - With `FTR_KEEP_LATEST`, new events replace the oldest ones when the buffer is full. `flextrace record` waits for `ftr_stop()` and saves the last events before it.
+- `ftr_recover()` keeps the events from before a watchdog reset or a fault. `flextrace record` saves them after the reset.
 - `ftr_stop()` stops the trace and `ftr_start()` continues it. Perfetto marks the point where the trace continues.
 - In Perfetto, lost events and the start of the recording are shown in a track named `recording`.
 - The Zephyr module has the option `CONFIG_FLEXTRACE_KEEP_LATEST`.
