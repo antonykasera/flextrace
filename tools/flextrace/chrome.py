@@ -16,6 +16,9 @@ def convert(capture):
     out = [{"ph": "M", "name": "process_name", "pid": 0, "args": {"name": "firmware"}}]
     tracks, depth = set(), {}
     interrupts = False
+    # a record without an argument holds 0
+    with_arg = {ident for _, _, kind, ident, value in capture.records()
+                if kind in (MARK, BEGIN) and value}
     last_us = 0.0
     buffered = False
 
@@ -23,6 +26,9 @@ def convert(capture):
         if ident == ID_CONTROL:
             return Event("events lost")
         return lookup(ident, capture.events)
+
+    def argument(ident, value):
+        return {"args": {"arg": value}} if ident in with_arg else {}
 
     def emit(ph, ident, us, **extra):
         nonlocal interrupts
@@ -54,7 +60,7 @@ def convert(capture):
             emit("i", ident, us, s="t", args={"count": value})
         elif kind == BEGIN:
             depth[ident] = depth.get(ident, 0) + 1
-            emit("B", ident, us)
+            emit("B", ident, us, **argument(ident, value))
         elif kind == END:
             if depth.get(ident, 0) > 0:
                 depth[ident] -= 1
@@ -64,6 +70,6 @@ def convert(capture):
             # Perfetto appends the key to the name of the counter
             emit("C", ident, us, args={unit or "value": signed(value) * scale})
         else:
-            emit("i", ident, us, s="t")
+            emit("i", ident, us, s="t", **argument(ident, value))
         last_us = us
     return {"traceEvents": out, "displayTimeUnit": "ns"}

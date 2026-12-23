@@ -186,6 +186,8 @@ upper limits.
 | `ftr_begin(id)`, `ftr_end(id)` | The start and end of a span | A slice |
 | `ftr_isr_enter()`, `ftr_isr_exit()` | The start and end of an interrupt handler | A slice |
 | `ftr_mark(id)` | A point in time | An instant |
+| `ftr_begin_arg(id, arg)` | The start of a span, with an argument | A slice with the argument in its details |
+| `ftr_mark_arg(id, arg)` | A point in time, with an argument | An instant with the argument in its details |
 | `ftr_value(id, value)` | An `int16_t` sample | A counter |
 
 `ftr_init(buf, size, clock_hz)` starts the trace. `clock_hz` is the frequency of
@@ -194,6 +196,10 @@ the timestamps, which is the CPU clock with the DWT counter. IDs run from 0 to
 
 `ftr_isr_enter` goes at the start of an interrupt handler and `ftr_isr_exit` at
 the end. They read the exception number from the core and take no ID.
+
+The argument is a `uint16_t`, such as an index or a length. `ftr_end` closes a
+span opened with `ftr_begin_arg`. If the arguments of an event are all 0,
+Perfetto does not show them.
 
 The functions can be called from thread mode and from interrupts, except NMI
 and HardFault. They mask interrupts while they write an event.

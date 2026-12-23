@@ -5,7 +5,7 @@
 - `ftr_isr_enter()` and `ftr_isr_exit()` record the time spent in an interrupt handler. They take no ID.
 - The `flextrace` command names interrupts after their handlers, which it finds in the vector table of the program.
 - Perfetto shows interrupts in a separate group of tracks.
-- `ftr_begin_arg()` and `ftr_mark_arg()` record a 16-bit argument with a span or a mark.
+- `ftr_begin_arg()` and `ftr_mark_arg()` record a 16-bit argument with a span or a mark. Perfetto shows it in the details of the event.
 - `flextrace report` prints the CPU load, the times of the spans and the ranges of the values in a capture. With `--json`, it writes them as JSON.
 - `flextrace report --limits` compares a report with limits in a TOML file. It exits with status 3 if one is exceeded.
 

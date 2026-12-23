@@ -59,6 +59,15 @@ class Convert(unittest.TestCase):
         self.assertEqual({e["pid"] for e in trace["traceEvents"] if e.get("tid") in (tick, irq)},
                          {1})
 
+    def test_arguments(self):
+        data = pack((0, fd.BEGIN, 1, 0), (1, fd.END, 1, 0), (2, fd.BEGIN, 1, 0xFFFF),
+                    (3, fd.MARK, 2, 7), (4, fd.VALUE, 3, 9), (4, fd.MARK, 3, 0),
+                    (5, fd.END, 1, 0))
+        self.assertEqual([(e["ph"], e.get("args")) for e in convert(data, 1e6)["traceEvents"]
+                          if e["ph"] != "M"],
+                         [("B", {"arg": 0}), ("E", None), ("B", {"arg": 65535}),
+                          ("i", {"arg": 7}), ("C", {"value": 9}), ("i", None), ("E", None)])
+
     def test_time_wraps(self):
         data = pack((0xFFFFFFF0, 0, 1, 0), (0x10, 0, 1, 0), (0x08, 0, 1, 0))
         self.assertEqual([t for _, _, t in rows(convert(data, 1e6))],
