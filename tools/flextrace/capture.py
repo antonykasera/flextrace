@@ -34,8 +34,6 @@ def signed(value, bits):
 
 
 class Capture:
-    """The records of a trace, in chunks with their arrival times."""
-
     def __init__(self, chunks, clock, events=None, info=None, damage=0):
         self.chunks = chunks  # [(nanoseconds or None, bytes)]
         self.clock = clock
@@ -44,11 +42,7 @@ class Capture:
         self.damage = damage  # bytes ignored at the end of the file
 
     def records(self):
-        """Yield (nanoseconds or None, ticks, kind, id, value).
-
-        The ticks are unwrapped and start at 0. The two records of a 32-bit
-        sample are joined.
-        """
+        """Yield (nanoseconds or None, unwrapped ticks, kind, id, value)."""
         ticks, last, last_ns, upper = 0, None, None, None
         for ns, data in self.chunks:
             for time, event in struct.iter_unpack("<II", data):
@@ -105,7 +99,6 @@ class Writer:
         return json.dumps({**self.header, "events": rows}).encode()
 
     def rename(self, events):
-        """Replace the names in the header."""
         line = self._line(events)
         if len(line) <= self.room:
             self.file.seek(0)

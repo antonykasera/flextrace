@@ -51,7 +51,6 @@ class OpenOcd:
         self.sock.settimeout(20)
 
     def run(self, command):
-        """Run a Tcl command and return its result."""
         reply = self._send(f'format "%d %s" [catch {{{command}}} m] $m')
         status, _, text = reply.partition(" ")
         if status != "0":

@@ -54,10 +54,7 @@ def split(cap):
 
 
 class Tracker:
-    """Follows the states of the tasks and the open spans through records without a gap.
-
-    A program without an RTOS has one stack of spans, under the task None.
-    """
+    """Follows the states of the tasks and the open spans through records without a gap."""
 
     def __init__(self, records):
         first = next((value & 0xFF for _, kind, ident, value in records
@@ -87,10 +84,8 @@ class Tracker:
         self.stacks[self.running].append((ident, begin))
 
     def close(self, ident):
-        """Remove the last span with this ID and return (task, begin), or None without one.
-
-        The span can have been opened by another task.
-        """
+        """Remove the last span with this ID and return (task, begin), or None without one."""
+        # another task can have opened the span
         for task in (self.running, *self.stacks):
             stack = self.stacks.get(task, [])
             for at in reversed(range(len(stack))):

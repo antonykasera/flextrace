@@ -29,7 +29,6 @@ TABLE = [STACK, RESET, DEFAULT, DEFAULT, *[0] * 7, DEFAULT, 0, 0, DEFAULT, SYSTI
 
 
 def program(words, symbols, address=FLASH, entry=RESET):
-    """Return a 32-bit ELF file with one code section."""
     code = struct.pack(f"<{len(words)}I", *words)
     strings, table = b"\0", bytes(16)
     for name, value, size, info in symbols:

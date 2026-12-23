@@ -11,11 +11,10 @@ from .names import Event, lookup
 from .tracker import FULL, RUNNING, Tracker, Wait, is_interrupt, is_queue, is_task, split
 
 COUNT = ("Count", "count", "d")
-IDLE = "idle"  # name of the idle task in lower case
+IDLE = "idle"
 
 
 def analyze(cap):
-    """Return the figures of a capture as a dictionary for JSON."""
     segments, start, lost = split(cap)
     trace = Trace(start, [i for i, e in cap.events.items()
                           if is_task(i) and e.name.lower() == IDLE])
@@ -184,7 +183,6 @@ class Trace:
 
 
 def text(report):
-    """Return a report as text with one table per kind of event."""
     lines = [f"{key.capitalize() + ':':<10} {report[key]}"
              for key in ("program", "core", "recorded") if key in report]
     lines += [f"Duration:  {report['duration_s']:.3f} s"

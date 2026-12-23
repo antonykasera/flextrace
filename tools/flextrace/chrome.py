@@ -15,10 +15,7 @@ PROCESSES = "firmware", "interrupts", "tasks", "queues"
 
 
 def convert(capture):
-    """Return the Chrome trace of a capture, with one track per event ID.
-
-    A span used by several tasks has one track per task.
-    """
+    """Return the Chrome trace of a capture, with one track per event ID."""
     out, processes, tracks = [], set(), set()
     segments = split(capture)[0]
     # a record without an argument holds 0

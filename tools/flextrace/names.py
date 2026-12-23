@@ -13,9 +13,9 @@ from .elf import MAX_VECTORS
 from .errors import ToolError
 
 SECTION = ".ftr_names"
-ID_QUEUE = 0x3C00  # the queue number is added
-ID_TASK = 0x3D00  # the task number is added, 0 for tasks without a number
-ID_EXCEPTION = 0x3E00  # the exception number is added
+ID_QUEUE = 0x3C00
+ID_TASK = 0x3D00
+ID_EXCEPTION = 0x3E00
 EXCEPTIONS = {2: "NMI", 3: "HardFault", 4: "MemManage", 5: "BusFault", 6: "UsageFault",
               7: "SecureFault", 11: "SVCall", 12: "DebugMonitor", 14: "PendSV", 15: "SysTick"}
 

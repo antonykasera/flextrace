@@ -32,8 +32,6 @@ def text(entry):
 
 
 class Target:
-    """A running program, read at the addresses in its ELF file."""
-
     def __init__(self, elf, server):
         self.elf, self.server = elf, server
         self.info, self.rtt = (elf.symbols[s][0] for s in ("ftr_info", "ftr_rtt"))
@@ -82,7 +80,6 @@ class Target:
                    for table in ("ftr_task_names", "ftr_queue_names"))
 
     def table(self, name):
-        """Yield (number, entry) for a table in the firmware."""
         address, size = self.elf.symbols.get(name, (0, 0))
         if size:
             words = self.server.words(address, size // 4)
@@ -90,7 +87,6 @@ class Target:
                                                                              *words)), 1)
 
     def names(self):
-        """Return {id: Event} for the tasks and the queues of an RTOS."""
         events = {}
         for number, (entry,) in self.table("ftr_task_names"):
             name = text(entry)
@@ -116,7 +112,6 @@ class Target:
         return (wr - rd) % size, skip
 
     def wait_for_stop(self, seconds):
-        """Wait until the trace is stopped, the time has passed or Ctrl-C is pressed."""
         # Ctrl-C must not interrupt a command on the Tcl port
         pressed = []
         previous = signal.signal(signal.SIGINT, lambda *_: pressed.append(True))
@@ -144,8 +139,6 @@ class Target:
 
 
 class Stream:
-    """The trace from OpenOCD's RTT server, split into whole records."""
-
     def __init__(self, target):
         server = target.server
         self.buffered, self.skip = target.pending()
@@ -192,10 +185,7 @@ class Stream:
 
 
 def record(elf, server, output, events, seconds=None, until=None, reset=False):
-    """Write a capture file and return (events, lost, seconds).
-
-    The seconds are None if the firmware keeps the latest events.
-    """
+    """Return (events, lost, seconds), with None for the seconds under FTR_KEEP_LATEST."""
     server.check_version()
     target = Target(elf, server)
     target.check_program()
