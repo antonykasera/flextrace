@@ -87,6 +87,15 @@ class Elf:
                 return self.data[s["offset"]: s["offset"] + s["size"]]
         return b""
 
+    def variable(self, name):
+        """Return the initial contents of a global variable, or b"" if it is missing."""
+        address, size = self.symbols.get(name, (0, 0))
+        for s in self.sections:
+            at = address - s["addr"]
+            if s["flags"] & SHF_ALLOC and s["type"] != SHT_NOBITS and 0 <= at < s["size"]:
+                return self.data[s["offset"] + at: s["offset"] + min(at + size, s["size"])]
+        return b""
+
     def code(self):
         """Return the address and contents of the largest code section."""
         found = [(s["size"], s["addr"], s["offset"]) for s in self.sections

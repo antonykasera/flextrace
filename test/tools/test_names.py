@@ -86,6 +86,22 @@ class Handlers(unittest.TestCase):
         self.assertEqual(self.handlers(TABLE + code, functions() + table),
                          {15: "SysTick_Handler", 16: "ADC_IRQHandler"})
 
+    def test_zephyr_table(self):
+        wrapper, uart, direct = FLASH + 0x901, FLASH + 0x911, FLASH + 0x921
+        table = TABLE[:16] + [wrapper, wrapper, direct, wrapper, wrapper]
+        software = [0, uart, 0, DEFAULT, 0, ADC, 1, DMA, 2, DMA, 0, SYSTICK]
+        extra = functions(_isr_wrapper=wrapper, uart_isr=uart, direct_isr=direct)
+        at = FLASH + 4 * len(table)
+        size = [("vectors", FLASH, 4 * len(table), 0x01)]
+        want = {15: "SysTick_Handler", 16: "uart_isr", 18: "direct_isr"}
+        got = self.handlers(table + software, extra + size
+                            + [("_sw_isr_table", at, 4 * len(software), 0x11)])
+        self.assertEqual(got, want)
+        got = self.handlers(table + software, extra + size + [("_sw_isr_table", at, 12, 0x11)])
+        self.assertEqual(got, want)
+        got = self.handlers(table, extra + size + [("_sw_isr_table", 0x20000000, 48, 0x11)])
+        self.assertEqual(got, {15: "SysTick_Handler", 18: "direct_isr"})
+
     def test_program_without_a_table(self):
         self.assertEqual(self.handlers(TABLE, functions(), entry=ADC), {})
         self.assertEqual(self.handlers([], []), {})

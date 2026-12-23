@@ -49,6 +49,11 @@ def from_elf(elf):
 def handlers(elf):
     """Return {exception number: name} for the handlers used by a single exception."""
     vectors = elf.vectors()
+    # Zephyr sends interrupts through _isr_wrapper, which calls the function in this table.
+    table = elf.variable("_sw_isr_table")
+    for number, (_, address) in enumerate(struct.iter_unpack("<II", table[:len(table) & ~7]), 16):
+        if number < len(vectors) and "_isr_wrapper" in elf.functions.get(vectors[number], []):
+            vectors[number] = address
     uses = collections.Counter(vectors)
     found = {}
     for number, address in enumerate(vectors[2:], 2):
