@@ -10,10 +10,12 @@ import socket
 import struct
 import time
 
-from . import capture, openocd
+from . import capture, names, openocd
 from .errors import ToolError
 
 MAGIC = 0x49525446  # "FTRI"
+TASK_NAME = 16  # bytes per name in ftr_task_names
+HEADER_ROOM = 150  # bytes that a task can take in the header of a capture
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
@@ -63,6 +65,20 @@ class Target:
             raise ToolError("The clock_hz argument of ftr_init is 0. Pass the frequency of the "
                             "timestamps.")
         return clock
+
+    def task_slots(self):
+        return self.elf.symbols.get("ftr_task_names", (0, 0))[1] // TASK_NAME
+
+    def tasks(self):
+        slots, events = self.task_slots(), {}
+        if slots:
+            words = self.server.words(self.elf.symbols["ftr_task_names"][0], slots * TASK_NAME // 4)
+            data = struct.pack(f"<{len(words)}I", *words)
+            for slot in range(slots):
+                name = data[slot * TASK_NAME:][:TASK_NAME].split(b"\0")[0]
+                if name:
+                    events[names.ID_TASK + slot + 1] = names.Event(name.decode(errors="replace"))
+        return events
 
     def pending(self):
         """Return the bytes in the buffer and the bytes to skip before the first whole event."""
@@ -138,6 +154,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
     print(f"Recording {info['program']} on a {info['core']}, timestamps at {clock / 1e6:g} MHz."
           + ("" if seconds else " Press Ctrl-C to stop."), flush=True)
 
+    events = {**events, **target.tasks()}
     stream = Stream(target)
     count = lost = 0
     live = False  # true after the first event recorded since the start
@@ -147,7 +164,8 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         done = False
         while not done and (seconds is None or time.monotonic() - begin < seconds):
             for ns, data in stream.read():
-                writer = writer or capture.Writer(output, clock, events, info)
+                writer = writer or capture.Writer(output, clock, events, info,
+                                                  target.task_slots() * HEADER_ROOM)
                 for at in range(4, len(data), capture.RECORD):
                     event, = struct.unpack_from("<I", data, at)
                     ident, kind = event >> 16 & 0x3FFF, event >> 30
@@ -166,6 +184,11 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         pass
     finally:
         if writer:
+            try:
+                # tasks can have been created during the recording
+                writer.rename({**events, **target.tasks()})
+            except ToolError:
+                pass
             writer.close()
         stream.close()
     if not count:

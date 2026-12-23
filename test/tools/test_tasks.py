@@ -5,15 +5,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import collections
+import contextlib
+import io
+import json
 import os
 import random
 import struct
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from flextrace import capture, chrome, names, report  # noqa: E402
+from flextrace import capture, chrome, cli, names, report  # noqa: E402
 from flextrace.capture import BEGIN, END, ID_CONTROL, MARK  # noqa: E402
 from flextrace.names import ID_EXCEPTION, ID_TASK, Event  # noqa: E402
 
@@ -232,6 +236,57 @@ class Names(unittest.TestCase):
         self.assertEqual(names.find(str(A), events), A)
         with self.assertRaisesRegex(names.ToolError, f'"control" is the name of events 1, {A}'):
             names.find("control", events)
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = os.path.join(tmp.name, "t.ftr")
+
+    def write(self, events, renamed=None, spare=0):
+        writer = capture.Writer(self.path, 1e6, events, {}, spare)
+        if renamed:
+            writer.rename(renamed)
+        writer.chunk(*record(run(0, IDLE), (10, MARK, A), run(15, A, IDLE, True), (20, BEGIN, 1),
+                             (30, END, 1), run(100, IDLE, A)))
+        writer.close()
+
+    def run_tool(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main([args[0], self.path, *args[1:]])
+        return out.getvalue()
+
+    def file(self, name, text):
+        path = self.path + name
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_names_file_keeps_the_task_names(self):
+        self.write(EVENTS)
+        got = json.loads(self.run_tool("report", "--json", "--names",
+                                       self.file(".txt", f"1 fir\n{IDLE} spare\n")))
+        self.assertEqual([e["name"] for e in got["spans"] + got["tasks"]],
+                         ["fir", "control", "spare"])
+
+    def test_limits(self):
+        self.write(EVENTS)
+        limits = self.file(".toml", "[control]\nwait_max_us = 5\nmax_us = 85\ncount = 1\n")
+        self.assertIn("Limits:    3 checked, 0 exceeded", self.run_tool("report", "--limits", limits))
+
+    def test_renamed_events(self):
+        few = {1: Event("filter")}
+        for old, new, spare, want in ((few, EVENTS, 400, EVENTS), (few, EVENTS, 10, few),
+                                      (EVENTS, few, 0, few)):
+            self.write(old, new, spare)
+            cap = capture.read(self.path)
+            self.assertEqual((cap.events, cap.damage, len(list(cap.records()))), (want, 0, 6))
+
+    def test_info(self):
+        self.write(EVENTS)
+        self.assertIn(f"{A}          2  control\n", self.run_tool("info"))
 
 
 if __name__ == "__main__":

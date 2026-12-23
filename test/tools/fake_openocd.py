@@ -18,7 +18,8 @@ sys.path.insert(0, FAKE["tools"])
 from flextrace.elf import Elf  # noqa: E402
 
 memory = {int(address): word for address, word in FAKE.get("memory", {}).items()}
-after_reset = {int(address): word for address, word in FAKE.get("after_reset", {}).items()}
+after_reset, after_stream = ({int(address): word for address, word in FAKE.get(key, {}).items()}
+                             for key in ("after_reset", "after_stream"))
 start, code = Elf(FAKE["elf"]).code()
 for i, word in enumerate(struct.unpack_from(f"<{len(code) // 4}I", code)):
     memory[start + 4 * i] = word ^ FAKE.get("flip", 0)
@@ -71,3 +72,6 @@ while part := sock.recv(4096):
         sock.sendall(f"0 {run(command)}".encode() + b"\x1a")
         if command.startswith("rtt server start"):
             events = send_events()
+            memory.update(after_stream)
+            if FAKE.get("stop"):
+                sys.exit()

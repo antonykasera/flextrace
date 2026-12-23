@@ -91,11 +91,26 @@ class Capture:
 
 
 class Writer:
-    def __init__(self, path, clock, events, info):
-        header = {"type": TYPE, "format": FORMAT, "flextrace": __version__, "clock_hz": clock,
-                  **info, "events": [{"id": i, **e._asdict()} for i, e in sorted(events.items())]}
+    def __init__(self, path, clock, events, info, spare=0):
+        """Create the file, with spare bytes in the header for names found later."""
+        self.header = {"type": TYPE, "format": FORMAT, "flextrace": __version__,
+                       "clock_hz": clock, **info}
+        line = self._line(events)
+        self.room = len(line) + spare
         self.file = open(path, "wb")
-        self.file.write(json.dumps(header).encode() + b"\n")
+        self.file.write(line.ljust(self.room) + b"\n")
+
+    def _line(self, events):
+        rows = [{"id": i, **e._asdict()} for i, e in sorted(events.items())]
+        return json.dumps({**self.header, "events": rows}).encode()
+
+    def rename(self, events):
+        """Replace the names in the header."""
+        line = self._line(events)
+        if len(line) <= self.room:
+            self.file.seek(0)
+            self.file.write(line.ljust(self.room))
+            self.file.seek(0, 2)
 
     def chunk(self, ns, data):
         self.file.write(CHUNK.pack(BUFFERED if ns is None else ns, len(data)) + data)

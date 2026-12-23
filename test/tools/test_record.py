@@ -22,7 +22,7 @@ from flextrace.elf import Elf  # noqa: E402
 
 PROGRAM = os.environ["FTR_STREAM"]
 SYMBOLS = Elf(PROGRAM).symbols
-INFO, RTT = SYMBOLS["ftr_info"][0], SYMBOLS["ftr_rtt"][0]
+INFO, RTT, TASKS = (SYMBOLS[s][0] for s in ("ftr_info", "ftr_rtt", "ftr_task_names"))
 VALID = {INFO: record.MAGIC, INFO + 4: 3, INFO + 8: 72_000_000,
          RTT: 0x47474553, RTT + 32: 64, record.CPUID: 0x410FC241}
 
@@ -92,6 +92,23 @@ class Record(unittest.TestCase):
         code, _, err = self.run_tool("-t", "0.2", memory=VALID | {INFO + 4: 1},
                                      stream=[event(1, 1)])
         self.assertEqual((code, err), (0, ""))
+
+    def test_task_names(self):
+        def table(*entries):
+            data = b"".join(name.ljust(record.TASK_NAME, b"\0") for name in entries)
+            return {TASKS + 4 * i: word
+                    for i, (word,) in enumerate(struct.iter_unpack("<I", data))}
+        early = VALID | table(b"control", b"", b"old")
+        late = table(b"control", b"caf\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9", b"new")
+        for fake, name in (({"after_stream": late}, "new"),
+                           ({"after_stream": late, "drop": True}, "new"),
+                           ({"after_stream": late, "stop": True}, "old")):
+            self.run_tool("-t", "0.3", memory=early, stream=[event(1, 0x3D01, 1)], **fake)
+            cap = capture.read(self.output)
+            got = {i: e.name for i, e in cap.events.items() if i >= 0x3D00}
+            self.assertEqual((got.pop(0x3D01), got.pop(0x3D03), len(list(cap.records()))),
+                             ("control", name, 1))
+            self.assertEqual(got, {0x3D02: "caf" + 12 * "\ufffd"} if name == "new" else {})
 
     def test_time_and_lost_events(self):
         code, _, err = self.run_tool("-t", "0.4", stream=[event(1, 0x3FFF, 0, 9) + event(1, 1)
