@@ -26,11 +26,12 @@ def records(data):
 
 def convert(data, clock, names):
     """Return the capture as a Chrome trace, with one track per event ID."""
-    out, tracks, depth = [], set(), {}
+    out = [{"ph": "M", "name": "process_name", "pid": 0, "args": {"name": "firmware"}}]
+    tracks, depth = set(), {}
     last_us = 0.0
 
     def emit(ph, ident, us, **extra):
-        name = "flextrace" if ident == ID_LOST else names.get(ident, f"event {ident}")
+        name = "events lost" if ident == ID_LOST else names.get(ident, f"event {ident}")
         if ident not in tracks:
             tracks.add(ident)
             out.append({"ph": "M", "name": "thread_name", "pid": 0, "tid": ident,
@@ -45,7 +46,7 @@ def convert(data, clock, names):
                 for _ in range(n):
                     emit("E", span, last_us)
             depth.clear()
-            emit("i", ident, us, s="g", args={"events lost": value})
+            emit("i", ident, us, s="t", args={"count": value})
         elif kind == BEGIN:
             depth[ident] = depth.get(ident, 0) + 1
             emit("B", ident, us)

@@ -35,7 +35,7 @@ class Convert(unittest.TestCase):
         self.assertEqual(rows(trace), [("B", 1, 0), ("C", 2, 20), ("i", 3, 30), ("E", 1, 40)])
         events = trace["traceEvents"]
         self.assertEqual([e["args"]["name"] for e in events if e["ph"] == "M"],
-                         ["loop", "event 2", "event 3"])
+                         ["firmware", "loop", "event 2", "event 3"])
         self.assertEqual([e["args"] for e in events if e["ph"] == "C"], [{"value": -7}])
 
     def test_time_wraps(self):
@@ -49,6 +49,9 @@ class Convert(unittest.TestCase):
         trace = fd.convert(data, 1e6, {})
         self.assertEqual(rows(trace), [("B", 1, 0), ("B", 1, 5), ("E", 1, 5), ("E", 1, 5),
                                        ("i", fd.ID_LOST, 90), ("B", 1, 95)])
+        lost = [e for e in trace["traceEvents"] if e["name"] == "events lost"]
+        self.assertEqual([(e["name"], e["s"], e["args"]) for e in lost],
+                         [("events lost", "t", {"count": 4})])
 
     def test_end_without_begin(self):
         self.assertEqual(rows(fd.convert(pack((0, fd.END, 1, 0)), 1e6, {})), [])
@@ -75,7 +78,7 @@ class CommandLine(unittest.TestCase):
                           self.file("n.txt", b"# comment\n\n0x1 main loop # note\n"), "-o", out)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         with open(out, encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["traceEvents"][1]["name"], "main loop")
+            self.assertEqual(json.load(f)["traceEvents"][2]["name"], "main loop")
 
     def test_partial_event(self):
         r = self.run_tool(self.file("t.bin", pack((0, 0, 1, 0)) + b"abc"), "--clock", "1e6")
@@ -100,7 +103,7 @@ class Library(unittest.TestCase):
             ("B", 1, 0), ("C", 2, 1), ("E", 1, 2), ("i", 3, 3), ("B", 1, 4),
             ("i", 3, 5), ("i", 3, 6), ("E", 1, 6), ("i", fd.ID_LOST, 7)])
         args = [e["args"] for e in trace["traceEvents"] if e["ph"] in "Ci" and "args" in e]
-        self.assertEqual(args, [{"value": -300}, {"events lost": 8}])
+        self.assertEqual(args, [{"value": -300}, {"count": 8}])
 
 
 if __name__ == "__main__":
