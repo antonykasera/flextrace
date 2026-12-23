@@ -11,6 +11,8 @@ if(CONFIG_FLEXTRACE)
   zephyr_linker_sources(SECTIONS names.ld)
   zephyr_library_compile_definitions_ifdef(CONFIG_FLEXTRACE_KERNEL_TIME
                                            FTR_CUSTOM_TIME)
+  zephyr_library_compile_definitions_ifdef(CONFIG_FLEXTRACE_KEEP_LATEST
+                                           FTR_KEEP_LATEST)
   if(CONFIG_FLEXTRACE_THREADS)
     zephyr_library_compile_definitions(FTR_TASKS=${CONFIG_FLEXTRACE_MAX_THREADS})
   endif()

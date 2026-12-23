@@ -19,6 +19,12 @@ config FLEXTRACE_BUFFER_SIZE
 	help
 	  A power of two. An event takes 8 bytes.
 
+config FLEXTRACE_KEEP_LATEST
+	bool "Keep the latest events"
+	help
+	  When the buffer is full, new events replace the oldest ones. The
+	  events are read after the application calls ftr_stop().
+
 config FLEXTRACE_THREADS
 	bool "Record threads and interrupts"
 	default y
