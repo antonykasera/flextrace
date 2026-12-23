@@ -7,7 +7,22 @@ Event tracing for Cortex-M microcontrollers. The firmware records timestamped
 the core runs, and the `flextrace` command converts them to a timeline for
 [Perfetto](https://ui.perfetto.dev). Written in C11 with no allocation.
 
-## Example
+## Quick start
+
+The example in `examples/bluepill` runs on an STM32F103C8 Blue Pill and uses no
+HAL. It needs arm-none-eabi-gcc, OpenOCD 0.12, Python 3.11 and an ST-Link.
+
+```sh
+cd examples/bluepill
+make flash
+make trace
+```
+
+`make trace` records two seconds and opens them in Perfetto. The trace shows a
+10 ms frame with two spans of work inside it, a counter, and the 1 ms SysTick
+interrupt.
+
+## Usage
 
 ```c
 #include "ftr.h"
@@ -46,7 +61,7 @@ them in Perfetto:
 python3 tools/flextrace record firmware.elf -t 2 --open
 ```
 
-Event IDs have a track of their own. The recording is saved in `trace.ftr`.
+Events with the same ID share a track. The recording is saved in `trace.ftr`.
 
 ## Recording
 
@@ -59,7 +74,7 @@ probe or a J-Link. It has been tested with an ST-Link V2.
 | --- | --- |
 | `-t S` | Stops after `S` seconds. Without it, Ctrl-C stops the recording. |
 | `--until EVENT` | Stops at the first event with this name or ID |
-| `--reset` | Resets the target first, to record from the start of the program |
+| `--reset` | Resets the target and records from the start of the program |
 | `--speed KHZ` | Sets the SWD clock, 4000 by default |
 | `--openocd-config FILE` | Uses an OpenOCD file for the probe and the target |
 | `--server HOST:PORT` | Uses an OpenOCD that is already running, through its Tcl port |
@@ -158,7 +173,8 @@ Define these macros for the whole build:
 ## Installation
 
 Add the repository as a submodule in `lib/flextrace`, then use one of the
-build files.
+build files. [docs/cubemx.md](docs/cubemx.md) has the steps for an STM32CubeMX
+project.
 
 Make:
 
@@ -185,7 +201,7 @@ without the rest of flextrace. The trace calls then compile to no code.
 ## Testing
 
 ```sh
-make               # host tests, command tests, cross-builds, lint
+make               # host tests, command tests, Arm builds, lint
 make docs-check    # Doxygen, output in build/doxygen/html
 make cmake-check   # a CMake project that links the library
 ```
