@@ -77,6 +77,9 @@ cross: $(CROSS_OBJS)
 
 examples:
 	$(MAKE) -C examples/bluepill
+ifdef FREERTOS
+	$(MAKE) -C examples/freertos FREERTOS=$(abspath $(FREERTOS))
+endif
 
 size: $(CROSS_OBJS)
 	$(ARM_SIZE) $^
@@ -112,7 +115,7 @@ help:
 	@echo "make tool-test    tests of the flextrace command"
 	@echo "make single-check ftr.h without the library, as C and C++"
 	@echo "make cross        -Werror builds for Cortex-M0, M0+, M3, M4, M7, M33 and M55"
-	@echo "make examples     the programs in examples/"
+	@echo "make examples     the programs in examples/ (FREERTOS=<path> for examples/freertos)"
 	@echo "make size         flash and RAM per core"
 	@echo "make lint         -Wpedantic, the build options, and the headers as C and C++"
 	@echo "make docs-check   Doxygen over the public headers, warnings as errors"
