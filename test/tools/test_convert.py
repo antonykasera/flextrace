@@ -1,5 +1,5 @@
 # @file test_convert.py
-# @brief Tests for the convert command, on hand-packed events and on ftr.c's output
+# @brief Tests for the convert and info commands
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
@@ -16,12 +16,18 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 TOOL = os.path.join(ROOT, "tools", "flextrace")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import flextrace  # noqa: E402
-from flextrace import chrome as fd  # noqa: E402
+from flextrace import capture, chrome as fd, names  # noqa: E402
+from flextrace.elf import Elf  # noqa: E402
+from flextrace.names import Event  # noqa: E402
 
 
 def pack(*events):
     return b"".join(struct.pack("<II", t & 0xFFFFFFFF, k << 30 | i << 16 | v & 0xFFFF)
                     for t, k, i, v in events)
+
+
+def convert(data, clock, events=None):
+    return fd.convert(capture.Capture([(None, data)], clock, events))
 
 
 def rows(trace):
@@ -32,22 +38,22 @@ class Convert(unittest.TestCase):
     def test_kinds(self):
         data = pack((10, fd.BEGIN, 1, 0), (30, fd.VALUE, 2, -7),
                     (40, fd.MARK, 3, 0), (50, fd.END, 1, 0))
-        trace = fd.convert(data, 1e6, {1: "loop"})
+        trace = convert(data, 1e6, {1: Event("loop"), 2: Event("level", "%", 0.5)})
         self.assertEqual(rows(trace), [("B", 1, 0), ("C", 2, 20), ("i", 3, 30), ("E", 1, 40)])
         events = trace["traceEvents"]
         self.assertEqual([e["args"]["name"] for e in events if e["ph"] == "M"],
-                         ["firmware", "loop", "event 2", "event 3"])
-        self.assertEqual([e["args"] for e in events if e["ph"] == "C"], [{"value": -7}])
+                         ["firmware", "loop", "level", "event 3"])
+        self.assertEqual([e["args"] for e in events if e["ph"] == "C"], [{"%": -3.5}])
 
     def test_time_wraps(self):
         data = pack((0xFFFFFFF0, 0, 1, 0), (0x10, 0, 1, 0), (0x08, 0, 1, 0))
-        self.assertEqual([t for _, _, t in rows(fd.convert(data, 1e6, {}))],
+        self.assertEqual([t for _, _, t in rows(convert(data, 1e6))],
                          [0, 32, 32 + 2**32 - 8])
 
     def test_lost_events_close_spans(self):
         data = pack((0, fd.BEGIN, 1, 0), (5, fd.BEGIN, 1, 0), (90, fd.MARK, fd.ID_CONTROL, 4),
                     (90, fd.END, 1, 0), (95, fd.BEGIN, 1, 0))
-        trace = fd.convert(data, 1e6, {})
+        trace = convert(data, 1e6)
         self.assertEqual(rows(trace), [("B", 1, 0), ("B", 1, 5), ("E", 1, 5), ("E", 1, 5),
                                        ("i", fd.ID_CONTROL, 90), ("B", 1, 95)])
         lost = [e for e in trace["traceEvents"] if e["name"] == "events lost"]
@@ -57,10 +63,53 @@ class Convert(unittest.TestCase):
     def test_reserved_control_records(self):
         data = pack((0, fd.BEGIN, 1, 0), (5, fd.VALUE, fd.ID_CONTROL, 9),
                     (8, fd.END, 1, 0))
-        self.assertEqual(rows(fd.convert(data, 1e6, {})), [("B", 1, 0), ("E", 1, 8)])
+        self.assertEqual(rows(convert(data, 1e6)), [("B", 1, 0), ("E", 1, 8)])
 
     def test_end_without_begin(self):
-        self.assertEqual(rows(fd.convert(pack((0, fd.END, 1, 0)), 1e6, {})), [])
+        self.assertEqual(rows(convert(pack((0, fd.END, 1, 0)), 1e6)), [])
+
+
+def record(ns, *events):
+    return ns, pack(*events)
+
+
+class Capture(unittest.TestCase):
+    def ticks(self, *chunks, clock=1e6):
+        return [r[1] for r in capture.Capture(list(chunks), clock).records()]
+
+    def test_wraps_between_chunks(self):
+        wrap = 2**32
+        for ticks in (5, wrap - 9, wrap + 5, 3 * wrap + 5):
+            for late in (0, 20_000_000):
+                got = self.ticks(record(0, (100, 0, 1, 0)),
+                                 record(ticks * 1000 + late, (100 + ticks, 0, 1, 0)))
+                self.assertEqual(got, [0, ticks])
+
+    def test_buffered_records(self):
+        cap = capture.Capture([record(None, (5, 0, 1, 0)), record(9, (7, 0, 1, 0))], 1e6)
+        self.assertEqual([(e["name"], e["ts"]) for e in fd.convert(cap)["traceEvents"]
+                          if e["ph"] == "i"],
+                         [("event 1", 0), ("recording started", 2), ("event 1", 2)])
+
+    def test_clock_mismatch(self):
+        def mismatch(hz):
+            return capture.Capture([record(None, (0, 0, 1, 0)), record(0, (5, 0, 1, 0)),
+                                    record(2 * 10**9, (5 + hz * 2, 0, 1, 0))], 1e6
+                                   ).clock_mismatch()
+        self.assertIsNone(mismatch(1_000_000))
+        self.assertIsNone(mismatch(1_020_000))
+        self.assertEqual(mismatch(8_000_000), (16, 2))
+
+    def test_clock_with_a_full_buffer(self):
+        def mismatch(hz, backlog=200):
+            # the first records wait in the buffer, and the recording catches up in 0.4 s
+            chunks = [record(ms * 10**6, ((ms - max(0, backlog - ms // 2)) * hz // 1000, 0, 1, 0))
+                      for ms in range(backlog, 2000 + backlog, 10)]
+            return capture.Capture(chunks, 1e6).clock_mismatch()
+        self.assertIsNone(mismatch(1_000_000))
+        for hz in (900_000, 1_100_000):
+            trace, host = mismatch(hz)
+            self.assertAlmostEqual(trace / host, hz / 1e6, delta=0.02)
 
 
 class CommandLine(unittest.TestCase):
@@ -75,9 +124,78 @@ class CommandLine(unittest.TestCase):
             f.write(data)
         return path
 
-    def run_tool(self, *args):
-        return subprocess.run([sys.executable, "-B", TOOL, "convert", *args],
+    def run_tool(self, *args, command="convert"):
+        return subprocess.run([sys.executable, "-B", TOOL, command, *args],
                               capture_output=True, text=True)
+
+    def capture(self, *chunks, **info):
+        path = os.path.join(self.dir, "t.ftr")
+        writer = capture.Writer(path, 1e6, {1: Event("loop"), 2: Event("level", "%", 0.1)}, info)
+        for ns, data in chunks:
+            writer.chunk(ns, data)
+        writer.close()
+        return path
+
+    def test_capture_file(self):
+        path = self.capture(record(None, (0, 0, 1, 0)), record(5, (2, fd.VALUE, 2, 30)))
+        cap = capture.read(path)
+        self.assertEqual(cap.chunks, [record(None, (0, 0, 1, 0)), record(5, (2, 3, 2, 30))])
+        self.assertEqual((cap.clock, cap.damage), (1e6, 0))
+        self.assertEqual(cap.events[2], Event("level", "%", 0.1))
+
+    def test_cut_capture_file(self):
+        path = self.capture(record(1, (0, 0, 1, 0)), record(5, (2, 0, 1, 0)))
+        with open(path, "rb") as f:
+            data = f.read()
+        for cut in range(1, len(data)):
+            with open(path, "wb") as f:
+                f.write(data[:-cut])
+            try:
+                self.assertLess(len(capture.read(path, 1e6).chunks), 3)
+            except flextrace.errors.ToolError:
+                self.assertGreater(cut, 2 * 20)
+
+    def test_info(self):
+        r = self.run_tool(self.capture(record(1, (0, 0, 1, 0), (9, 0, 7, 0),
+                                              (9, 0, fd.ID_CONTROL, 4)), core="Cortex-M3"),
+                          command="info")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(r.stdout, """\
+Core:      Cortex-M3
+Clock:     1 MHz
+Duration:  0.000 s
+Events:    2, 4 lost
+
+   ID     Events  Name
+    1          1  loop
+    2          0  level [%]
+    7          1  -
+""")
+
+    def test_info_of_events_lost_before_the_recording(self):
+        r = self.run_tool(self.capture(record(None, (0, 0, 1, 0)),
+                                       record(1, (9, 0, fd.ID_CONTROL, 4), (9, 0, 1, 0)),
+                                       record(2, (12, 0, fd.ID_CONTROL, 3), (12, 0, 1, 0))),
+                          command="info")
+        self.assertIn("Events:    3, 3 lost, 4 lost before the recording started\n", r.stdout)
+
+    def test_info_of_program(self):
+        r = self.run_tool(os.environ["FTR_STREAM"], command="info")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertIn("    1  work\n    2  level [%]\n    3  tick\n", r.stdout)
+        self.assertNotIn("does not contain", r.stdout)
+
+    def test_info_of_other_files(self):
+        r = self.run_tool(self.file("t.bin", b"abc"), command="info")
+        self.assertIn("is neither an ELF file nor a flextrace capture", r.stderr)
+
+    def test_damaged_program(self):
+        with open(os.environ["FTR_STREAM"], "rb") as f:
+            data = f.read()
+        for size in (4, 6, 40, 200, len(data) // 2, len(data) - 100):
+            r = self.run_tool(self.file("t.elf", data[:size]), command="info")
+            self.assertNotEqual(r.returncode, 0, size)
+            self.assertNotIn("Traceback", r.stderr)
 
     def test_names_and_output(self):
         out = os.path.join(self.dir, "out.json")
@@ -95,7 +213,7 @@ class CommandLine(unittest.TestCase):
     def test_errors(self):
         good = self.file("t.bin", b"")
         for args in ([good, "--clock", "0"], [good, "--clock", "nan"],
-                     [good + "x", "--clock", "1"],
+                     [good + "x", "--clock", "1"], [good],
                      [good, "--clock", "1", "--names", self.file("n.txt", b"adc 1\n")]):
             r = self.run_tool(*args)
             self.assertNotEqual(r.returncode, 0, args)
@@ -108,13 +226,14 @@ class Library(unittest.TestCase):
             self.assertIn(f"#define FLEXTRACE_VERSION \"{flextrace.__version__}\"", f.read())
 
     def test_stream(self):
-        data = subprocess.run([os.environ["FTR_STREAM"]], capture_output=True, check=True).stdout
-        trace = fd.convert(data, 72e6, {})
+        program = os.environ["FTR_STREAM"]
+        data = subprocess.run([program], capture_output=True, check=True).stdout
+        trace = convert(data, 72e6, names.from_elf(Elf(program)))
         self.assertEqual(rows(trace), [
             ("B", 1, 0), ("C", 2, 1), ("E", 1, 2), ("i", 3, 3), ("B", 1, 4),
             ("i", 3, 5), ("i", 3, 6), ("E", 1, 6), ("i", fd.ID_CONTROL, 7)])
         args = [e["args"] for e in trace["traceEvents"] if e["ph"] in "Ci" and "args" in e]
-        self.assertEqual(args, [{"value": -300}, {"count": 8}])
+        self.assertEqual(args, [{"%": -30}, {"count": 8}])
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@ the core runs, and the `flextrace` command converts them to a timeline for
 #include "stm32f1xx.h"
 
 enum { TRACE_LOOP = 1, TRACE_TICK, TRACE_LEVEL };
+FTR_NAME(TRACE_LOOP, "loop");
+FTR_NAME(TRACE_TICK, "tick");
+FTR_COUNTER(TRACE_LEVEL, "level", "%", 1);
 
 static uint32_t trace_buf[512];
 static volatile uint32_t ticks;
@@ -53,15 +56,7 @@ capture until Ctrl-C and convert the result:
 
 ```sh
 nc localhost 9090 > trace.bin
-python3 tools/flextrace convert trace.bin --clock 72e6 --names names.txt -o trace.json
-```
-
-`names.txt` gives the event IDs their names:
-
-```text
-1 loop
-2 tick
-3 level
+python3 tools/flextrace convert trace.bin --clock 72e6 --elf firmware.elf -o trace.json
 ```
 
 Open `trace.json` in Perfetto. Event IDs have a track of their own.
@@ -88,6 +83,24 @@ and HardFault. They mask interrupts while they write an event.
 When the buffer is full, new events are dropped. The next event that fits is
 preceded by a record of how many were lost, and the converter marks the gap on
 the timeline. The record format is in [docs/format.md](docs/format.md).
+
+## Event names
+
+| Macro | Names |
+| --- | --- |
+| `FTR_NAME(id, "text")` | An event |
+| `FTR_COUNTER(id, "text", "unit", scale)` | A value, multiplied by `scale` for display |
+
+The macros go at file scope in a C or C++ file. The ID is an enumerator, a macro
+or an integer. The names are stored in the ELF file and are not loaded to the
+target. They take no flash when the program is linked with `--gc-sections`.
+
+`flextrace info firmware.elf` lists the names in a program. `convert` also reads
+names from a text file, with an ID and a name on a line:
+
+```sh
+python3 tools/flextrace convert trace.bin --clock 72e6 --names names.txt
+```
 
 ## Timestamps
 

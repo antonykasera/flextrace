@@ -4,38 +4,37 @@
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
-import struct
+from .names import Event
 
 MARK, BEGIN, END, VALUE = range(4)
 ID_CONTROL = 0x3FFF
 
 
-def records(data):
-    """Yield (ticks, kind, id, value), with ticks unwrapped and starting at 0."""
-    ticks, last = 0, None
-    for time, event in struct.iter_unpack("<II", data[: len(data) // 8 * 8]):
-        if last is not None:
-            ticks += (time - last) & 0xFFFFFFFF
-        last = time
-        yield ticks, event >> 30, event >> 16 & 0x3FFF, event & 0xFFFF
-
-
-def convert(data, clock, names):
+def convert(capture):
     """Return the capture as a Chrome trace, with one track per event ID."""
     out = [{"ph": "M", "name": "process_name", "pid": 0, "args": {"name": "firmware"}}]
     tracks, depth = set(), {}
     last_us = 0.0
+    buffered = False
+
+    def event(ident):
+        if ident == ID_CONTROL:
+            return Event("events lost")
+        return capture.events.get(ident) or Event(f"event {ident}")
 
     def emit(ph, ident, us, **extra):
-        name = "events lost" if ident == ID_CONTROL else names.get(ident, f"event {ident}")
+        name = event(ident).name
         if ident not in tracks:
             tracks.add(ident)
             out.append({"ph": "M", "name": "thread_name", "pid": 0, "tid": ident,
                         "args": {"name": name}})
         out.append({"name": name, "ph": ph, "pid": 0, "tid": ident, "ts": us, **extra})
 
-    for ticks, kind, ident, value in records(data):
-        us = ticks * 1e6 / clock
+    for ns, ticks, kind, ident, value in capture.records():
+        us = ticks * 1e6 / capture.clock
+        if buffered and ns is not None:
+            out.append({"name": "recording started", "ph": "i", "pid": 0, "ts": us, "s": "g"})
+        buffered = ns is None
         if ident == ID_CONTROL:
             if kind != MARK:
                 continue
@@ -54,7 +53,9 @@ def convert(data, clock, names):
                 emit("E", ident, us)
         elif kind == VALUE:
             signed = value - 0x10000 if value & 0x8000 else value
-            emit("C", ident, us, args={"value": signed})
+            _, unit, scale = event(ident)
+            # Perfetto shows the key after the name of the counter
+            emit("C", ident, us, args={unit or "value": signed * scale})
         else:
             emit("i", ident, us, s="t")
         last_us = us

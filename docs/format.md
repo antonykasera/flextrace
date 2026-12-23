@@ -28,6 +28,30 @@ dropped since the previous record, and 65535 stands for 65535 or more. It has
 the timestamp of the event that follows it. The other kinds are reserved for
 later versions, and the converter skips them.
 
+## Capture file
+
+A `.ftr` file starts with a line of JSON, which ends with a newline.
+
+| Key | Content |
+| --- | --- |
+| `type` | `flextrace capture`, the first key in the file |
+| `format` | Version of the capture format, 1 |
+| `flextrace` | Version of the tool that wrote the file |
+| `clock_hz` | Frequency of the timestamps in Hz |
+| `events` | List of objects with `id`, `name`, `unit` and `scale` |
+| `program`, `core`, `recorded` | ELF file, target core, and date and time. Optional. |
+
+The rest of the file is a sequence of chunks:
+
+| Bytes | Content |
+| --- | --- |
+| 8 | Time in nanoseconds at which the host received the records, from the start of the recording. 2^64 - 1 for records that were in the buffer before the start. |
+| 4 | Number of bytes that follow, a multiple of 8 |
+| | Records |
+
+The numbers are little-endian. The converter uses the times to count how often the
+32-bit timestamp wrapped between two chunks.
+
 ## Buffer
 
 The records are in RTT up-buffer 0, named `flextrace`. The control block is
