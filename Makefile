@@ -109,6 +109,8 @@ cmake-check:
 	cmake --build $(BUILD)/cmake
 	./$(BUILD)/cmake/app
 
+include mk/zephyr.mk
+
 help:
 	@echo "make [check]      host-test, tool-test, single-check, cross, examples, lint"
 	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang to use clang)"
@@ -120,6 +122,7 @@ help:
 	@echo "make lint         -Wpedantic, the build options, and the headers as C and C++"
 	@echo "make docs-check   Doxygen over the public headers, warnings as errors"
 	@echo "make cmake-check  a CMake project that links the library"
+	@echo "make zephyr-check examples/zephyr, and test/zephyr on QEMU (Cortex-M3 and M33)"
 	@echo "make clean"
 
 clean:

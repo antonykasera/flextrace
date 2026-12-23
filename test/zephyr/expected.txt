@@ -1,0 +1,21 @@
+ready    worker
+switch   main to worker
+switch   worker to main
+         worker waits
+ready    worker
+switch   main to worker
+switch   worker to main
+         worker waits
+ready    a name of 16 ch
+blocked  a name of 16 ch
+ready    a name of 16 ch
+switch   main to a name of 16 ch
+switch   a name of 16 ch to main
+         a name of 16 ch waits
+switch   main to idle
+         main waits
+ready    main
+switch   idle to main
+blocked  worker
+timestamps rise, interrupts recorded, timer 1
+done
