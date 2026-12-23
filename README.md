@@ -212,6 +212,10 @@ The macros go at file scope in a C or C++ file. The ID is an enumerator, a macro
 or an integer. The names are stored in the ELF file and are not loaded to the
 target. They take no flash when the program is linked with `--gc-sections`.
 
+Interrupts are named after their handlers, which `flextrace` finds in the vector
+table of the ELF file. An interrupt without a handler of its own in that table
+is shown by number, such as `IRQ 28`.
+
 `flextrace info firmware.elf` lists the names in a program. With `--names`,
 `convert` reads them from a text file with one ID and name per line.
 

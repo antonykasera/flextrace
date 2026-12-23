@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE, signed
-from .names import Event
+from .names import Event, lookup
 
 
 def convert(capture):
@@ -18,7 +18,7 @@ def convert(capture):
     def event(ident):
         if ident == ID_CONTROL:
             return Event("events lost")
-        return capture.events.get(ident) or Event(f"event {ident}")
+        return lookup(ident, capture.events)
 
     def emit(ph, ident, us, **extra):
         name = event(ident).name

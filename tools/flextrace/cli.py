@@ -113,7 +113,7 @@ def program_info(elf):
     print(f"Program:   {elf.path}")
     if not has_trace(elf):
         print(f"The program does not contain flextrace. {NO_TRACE}")
-    events = names.from_elf(elf)
+    events = {i: e for i, e in names.from_elf(elf).items() if i < names.ID_EXCEPTION}
     if events:
         print(f"\n{'ID':>5}  Name")
     for ident, event in sorted(events.items()):
@@ -139,9 +139,8 @@ def capture_info(cap):
           + (f", {before} lost before the recording started" if before else ""))
     if cap.events or counts:
         print(f"\n{'ID':>5}  {'Events':>9}  Name")
-    for ident in sorted(cap.events.keys() | counts.keys()):
-        event = cap.events.get(ident)
-        print(f"{ident:>5}  {counts[ident]:>9}  {event.label() if event else '-'}")
+    for ident in sorted({i for i in cap.events if i < names.ID_EXCEPTION} | counts.keys()):
+        print(f"{ident:>5}  {counts[ident]:>9}  {names.lookup(ident, cap.events).label()}")
 
 
 def cmd_report(args):

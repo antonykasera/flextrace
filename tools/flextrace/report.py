@@ -7,7 +7,7 @@
 import collections
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE, signed
-from .names import Event
+from .names import Event, lookup
 
 COUNT = ("Count", "count", "d")
 
@@ -30,7 +30,7 @@ def analyze(cap):
         return round(100 * ticks / trace.time, 3) if trace.time else None
 
     def name(ident):
-        return {"id": ident, "name": cap.events.get(ident, Event(f"event {ident}")).name}
+        return {"id": ident, "name": lookup(ident, cap.events).name}
 
     def stats(times, **ranks):
         times = sorted(times)
@@ -50,7 +50,7 @@ def analyze(cap):
              for ident, count in sorted(trace.marks.items())]
     values = []
     for ident, samples in sorted(trace.values.items()):
-        event = cap.events.get(ident, Event(""))
+        event = lookup(ident, cap.events)
         low, high = sorted((min(samples) * event.scale, max(samples) * event.scale))
         mean = sum(samples) / len(samples) * event.scale
         values.append({**name(ident), "unit": event.unit, "count": len(samples),

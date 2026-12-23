@@ -169,7 +169,7 @@ Events:    2, 4 lost
    ID     Events  Name
     1          1  loop
     2          0  level [%]
-    7          1  -
+    7          1  event 7
 """)
 
     def test_info_of_events_lost_before_the_recording(self):

@@ -4,13 +4,18 @@
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
+import collections
 import math
 import struct
 from typing import NamedTuple
 
+from .elf import MAX_VECTORS
 from .errors import ToolError
 
 SECTION = ".ftr_names"
+ID_EXCEPTION = 0x3E00  # the exception number is added
+EXCEPTIONS = {2: "NMI", 3: "HardFault", 4: "MemManage", 5: "BusFault", 6: "UsageFault",
+              7: "SecureFault", 11: "SVCall", 12: "DebugMonitor", 14: "PendSV", 15: "SysTick"}
 
 
 class Event(NamedTuple):
@@ -23,7 +28,7 @@ class Event(NamedTuple):
 
 
 def from_elf(elf):
-    """Return {id: Event} from the FTR_NAME and FTR_COUNTER macros in a program."""
+    """Return {id: Event} from the names in a program and the handlers in its vector table."""
     data, events, at = elf.section(SECTION), {}, 0
     try:
         while at < len(data):
@@ -35,7 +40,31 @@ def from_elf(elf):
             at = start + (size + 3 & ~3)
     except (struct.error, ValueError):
         raise ToolError(f"The event names in {elf.path} are damaged. Build it again.") from None
+    for number, name in handlers(elf).items():
+        events.setdefault(ID_EXCEPTION + number, Event(name))
     return events
+
+
+def handlers(elf):
+    """Return {exception number: name} for the handlers used by a single exception."""
+    vectors = elf.vectors()
+    uses = collections.Counter(vectors)
+    found = {}
+    for number, address in enumerate(vectors[2:], 2):
+        functions = elf.functions.get(address, [])
+        if len(functions) == 1 and uses[address] == 1:
+            found[number] = functions[0]
+    return found
+
+
+def lookup(ident, events):
+    """Return the event with this ID, or one with a default name."""
+    number = ident - ID_EXCEPTION
+    if ident in events:
+        return events[ident]
+    if number in EXCEPTIONS:
+        return Event(EXCEPTIONS[number])
+    return Event(f"IRQ {number - 16}" if 16 <= number < MAX_VECTORS else f"event {ident}")
 
 
 def parse(name, unit, scale):
