@@ -278,6 +278,9 @@ The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
 | `ftr_begin`, `ftr_end`, `ftr_mark`, `ftr_value` | 61 | 45 |
 | `ftr_value32` | 75 | 48 |
 
+[docs/results.md](docs/results.md) has the flash and RAM use, and the same
+measurements for three other recorders.
+
 The SWD clock limits how fast the probe can read. An ST-Link V2 read 19,900
 events per second at 4 MHz, and 7,600 at 1 MHz. OpenOCD reads up to 1024 bytes
 at a time, and the buffer must hold the events recorded between two reads.
