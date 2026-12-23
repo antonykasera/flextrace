@@ -73,3 +73,33 @@ jobs:
 
       - name: Code size
         run: make size
+
+  zephyr:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: uv
+        run: pipx install uv
+
+      - name: QEMU and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-arm ninja-build
+
+      - name: Zephyr workspace
+        uses: actions/cache@v6
+        with:
+          path: build/zephyr/ws
+          key: zephyr-${{ hashFiles('mk/zephyr.mk') }}
+
+      - name: Zephyr SDK 1.0.1 with the Arm toolchain
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sL https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/zephyr-sdk-1.0.1_linux-x86_64_minimal.tar.xz | tar xJ
+          cd zephyr-sdk-1.0.1 && ./setup.sh -t arm-zephyr-eabi
+
+      - name: The Zephyr module on QEMU (Cortex-M3 and M33)
+        run: |
+          make zephyr-check ZEPHYR_WS="$PWD/build/zephyr/ws" \
+            ZEPHYR_SDK="$RUNNER_TEMP/zephyr-sdk-1.0.1"
