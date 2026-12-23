@@ -1,5 +1,10 @@
 # flextrace changelog
 
+## v0.1.1 (2026-12-23)
+
+- The duration in `flextrace info` starts at the first event of the recording. It used to start at the oldest event in the buffer.
+- The help and several error messages of `flextrace` are reworded.
+
 ## v0.1.0 (2026-12-23)
 
 - First version, with spans, marks and values in an RTT buffer. `flextrace convert` writes a capture as Chrome trace JSON.
