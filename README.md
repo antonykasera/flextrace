@@ -138,6 +138,8 @@ them. When events are lost, the gap is left out of the shares and the times.
 The shares assume that spans nest. With an RTOS, a task switch inside a span
 makes them wrong.
 
+With `--json`, the report is printed as JSON for scripts.
+
 ## API
 
 | Function | Records | Perfetto shows |

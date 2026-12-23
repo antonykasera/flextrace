@@ -4,6 +4,7 @@
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 import os
 import random
 import struct
@@ -184,6 +185,16 @@ sync                     1        -          -        -
 Values     Count  Min  Mean  Max
 level [%]      4  -15  -7.5    0
 """)
+
+    def test_json(self):
+        r = self.run_tool("--json")
+        got = json.loads(r.stdout)
+        self.assertEqual((got["core"], got["clock_hz"], got["busy_percent"]),
+                         ("Cortex-M3", 1e6, 25))
+        self.assertEqual(got["spans"][0], {
+            "id": 1, "name": "frame", "count": 4, "self_percent": 24.9, "total_percent": 25,
+            "min_us": 250, "median_us": 250, "p99_us": 250, "max_us": 250,
+            "period_min_us": 1000, "period_median_us": 1000, "period_max_us": 1000})
 
 
 if __name__ == "__main__":

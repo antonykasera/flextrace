@@ -145,7 +145,8 @@ def capture_info(cap):
 
 
 def cmd_report(args):
-    print(report.text(report.analyze(load(args))))
+    result = report.analyze(load(args))
+    print(json.dumps(result, indent=2) if args.json else report.text(result))
 
 
 def capture_arguments(p):
@@ -202,6 +203,7 @@ def parser():
     p = sub.add_parser("report", help="print the times and the CPU load in a capture",
                        description=text)
     capture_arguments(p)
+    p.add_argument("--json", action="store_true", help="print the report as JSON")
     p.set_defaults(run=cmd_report)
 
     text = "Print the settings and the event names of a program or a capture."

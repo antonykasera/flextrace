@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `flextrace report` prints the CPU load, the times of the spans and the ranges of the values in a capture.
+- `flextrace report` prints the CPU load, the times of the spans and the ranges of the values in a capture. With `--json`, it writes them as JSON.
 
 ## v0.1.1 (2026-12-23)
 
