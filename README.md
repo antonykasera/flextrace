@@ -146,6 +146,33 @@ new trace. With `--reset`, it discards them and records a new trace.
 Call `ftr_recover` before the first task is created. The events are lost when the
 RAM loses power. `ftr_recover` has been tested on an STM32F103.
 
+### Recording without a debug probe
+
+`ftr_read` moves events from the buffer to the application, which can send them
+over USB, a UART or a network:
+
+```c
+void trace_poll(void) {
+  uint8_t data[64];
+  size_t n = ftr_read(data, sizeof data);
+  uart_write(data, n);
+}
+```
+
+Save the received bytes in a file. The commands `convert` and `report` read it
+with `--clock`, the frequency of the timestamps:
+
+```sh
+flextrace convert trace.bin --clock 72000000 --elf firmware.elf --open
+```
+
+If the link loses a byte, the events after it cannot be read. Tasks and queues
+are shown by number, because their names are not in the file.
+
+`ftr_read` must not be used while `flextrace record` is running. With
+`FTR_KEEP_LATEST`, call `ftr_stop` first. After `ftr_recover` has returned true,
+`ftr_read` returns the events from before the reset.
+
 ## Reports
 
 `flextrace report` prints the CPU load and the times in a recording. The program
@@ -536,6 +563,8 @@ The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
 | Default | Full, the event is dropped | 46 | 51 |
 | `FTR_KEEP_LATEST` | Has space | 50 | 68 |
 | `FTR_KEEP_LATEST` | Full, the oldest event is replaced | 57 | 75 |
+
+`ftr_read` takes 203 cycles for eight events.
 
 [docs/results.md](docs/results.md) has the flash and RAM use, and the same
 measurements for three other recorders.
