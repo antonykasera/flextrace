@@ -1,6 +1,6 @@
 /**
  * @file ftr_rtt.h
- * @brief RTT control block and trace settings
+ * @brief RTT control block, trace settings and other data for the recorder
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -10,6 +10,13 @@
 #define FTR_RTT_H
 
 #include <stdint.h>
+
+/* without "used", -flto removes data that the program does not read */
+#ifdef FTR_SECTION
+#define FTR_PROBE_DATA __attribute__((used, section(FTR_SECTION)))
+#else
+#define FTR_PROBE_DATA __attribute__((used))
+#endif
 
 /* layout defined by SEGGER RTT */
 typedef struct {
