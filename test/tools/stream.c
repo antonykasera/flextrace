@@ -26,6 +26,7 @@ int main(void) {
   ftr_init(buf, sizeof buf, 72000000U);
   ftr_begin(WORK);
   ftr_value(LEVEL, -300);
+  ftr_value32(LEVEL, -70000);
   ftr_end(WORK);
   ftr_mark(TICK);
   ftr_begin(WORK);

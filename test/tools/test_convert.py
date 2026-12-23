@@ -290,10 +290,10 @@ class Library(unittest.TestCase):
         data = subprocess.run([program], capture_output=True, check=True).stdout
         trace = convert(data, 72e6, names.from_elf(Elf(program)))
         self.assertEqual(rows(trace), [
-            ("B", 1, 0), ("C", 2, 1), ("E", 1, 2), ("i", 3, 3), ("B", 1, 4),
-            ("i", 3, 5), ("i", 3, 6), ("E", 1, 6), ("i", fd.ID_CONTROL, 7)])
+            ("B", 1, 0), ("C", 2, 1), ("C", 2, 2), ("E", 1, 3), ("i", 3, 4),
+            ("B", 1, 5), ("E", 1, 5), ("i", fd.ID_CONTROL, 6)])
         args = [e["args"] for e in trace["traceEvents"] if e["ph"] in "Ci" and "args" in e]
-        self.assertEqual(args, [{"%": -30}, {"count": 8}])
+        self.assertEqual(args, [{"%": -30}, {"%": -7000}, {"count": 10}])
 
 
 if __name__ == "__main__":

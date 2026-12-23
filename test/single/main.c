@@ -20,6 +20,7 @@ int main(void) {
   ftr_isr_exit();
   ftr_begin(WORK);
   ftr_value(LEVEL, 5);
+  ftr_value32(LEVEL, 70000);
   ftr_end(WORK);
   ftr_begin_arg(WORK, 3);
   ftr_mark_arg(WORK, 3);

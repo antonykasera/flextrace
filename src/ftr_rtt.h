@@ -29,7 +29,7 @@ typedef struct {
 } FTR_Rtt;
 
 #define FTR_INFO_MAGIC 0x49525446U /* "FTRI" */
-#define FTR_FORMAT 1U
+#define FTR_FORMAT 2U
 
 typedef struct {
   uint32_t magic;

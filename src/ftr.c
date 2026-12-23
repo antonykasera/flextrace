@@ -16,6 +16,7 @@
 
 #define EVENT_SIZE 8U
 #define EVENT_LOST ((FTR_KIND_MARK << 30) | (FTR_ID_CONTROL << 16))
+#define EVENT_UPPER ((FTR_KIND_VALUE << 30) | (FTR_ID_CONTROL << 16))
 
 #if defined(__arm__)
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
@@ -66,11 +67,13 @@ static uint32_t put(uint32_t wr, uint32_t time, uint32_t event) {
   return (wr + EVENT_SIZE) & mask;
 }
 
-void ftr_write(uint32_t event) {
+/* upper is the first record of a 32-bit sample, and 0 for other events */
+FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
+  uint32_t extra = upper != 0U ? EVENT_SIZE : 0U;
   uint32_t key = ftr_lock();
   uint32_t wr = ftr_rtt.up.wr;
   uint32_t room = (ftr_rtt.up.rd - wr - 1U) & mask;
-  if (room < (lost != 0U ? 2U * EVENT_SIZE : EVENT_SIZE)) {
+  if (room < (lost != 0U ? 2U * EVENT_SIZE : EVENT_SIZE) + extra) {
     lost += lost != UINT32_MAX;
   } else {
     uint32_t now = ftr_now();
@@ -78,11 +81,20 @@ void ftr_write(uint32_t event) {
       wr = put(wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
       lost = 0U;
     }
+    if (upper != 0U) {
+      wr = put(wr, now, upper);
+    }
     wr = put(wr, now, event);
     ftr_barrier(); /* the event must be in RAM before the offset */
     ftr_rtt.up.wr = wr;
   }
   ftr_unlock(key);
+}
+
+void ftr_write(uint32_t event) { write_event(0U, event); }
+
+void ftr_write32(uint32_t event, uint32_t value) {
+  write_event(EVENT_UPPER | (value >> 16), event | (value & 0xFFFFU));
 }
 
 #endif

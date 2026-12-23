@@ -74,7 +74,7 @@ writes them before the RTT control block becomes valid.
 | Word | Content |
 | --- | --- |
 | 0 | `FTRI` in ASCII |
-| 1 | Format version, 1 |
+| 1 | Format version, 2. Version 1 has no 32-bit samples. |
 | 2 | Frequency of the timestamps in Hz |
 
 ## Event names

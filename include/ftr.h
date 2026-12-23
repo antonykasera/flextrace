@@ -120,6 +120,7 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
 
 /** @cond */
 void ftr_write(uint32_t event);
+void ftr_write32(uint32_t event, uint32_t value);
 /** @endcond */
 
 /**
@@ -147,6 +148,11 @@ FTR_INLINE void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
 FTR_INLINE void ftr_tick(void) {}
 
 FTR_INLINE void ftr_write(uint32_t event) { (void)event; }
+
+FTR_INLINE void ftr_write32(uint32_t event, uint32_t value) {
+  (void)event;
+  (void)value;
+}
 
 #endif
 
@@ -187,6 +193,12 @@ FTR_INLINE void ftr_end(uint32_t id) { ftr_event(FTR_KIND_END, id, 0U); }
 /** Record a sample. */
 FTR_INLINE void ftr_value(uint32_t id, int16_t value) {
   ftr_event(FTR_KIND_VALUE, id, (uint16_t)value);
+}
+
+/** Record a 32-bit sample. It takes the space of two events in the buffer. */
+FTR_INLINE void ftr_value32(uint32_t id, int32_t value) {
+  FTR_ASSERT(id <= FTR_ID_MAX);
+  ftr_write32((FTR_KIND_VALUE << 30) | (id << 16), (uint32_t)value);
 }
 
 /**
