@@ -270,8 +270,12 @@ set `FTR_SECTION` to a linker section in such memory.
 
 ## Performance
 
-Recording an event takes 54 cycles on an STM32F103 at 72 MHz (`-O2`). Dropping
-one because the buffer is full takes 38.
+The calls were timed on an STM32F103 at 72 MHz, built with `-O2 -fdata-sections`.
+
+| Function | Cycles | Cycles with a full buffer |
+| --- | --: | --: |
+| `ftr_begin`, `ftr_end`, `ftr_mark`, `ftr_value` | 61 | 45 |
+| `ftr_value32` | 75 | 48 |
 
 The SWD clock limits how fast the probe can read. An ST-Link V2 read 19,900
 events per second at 4 MHz, and 7,600 at 1 MHz. OpenOCD reads up to 1024 bytes
