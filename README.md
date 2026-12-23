@@ -270,7 +270,8 @@ set `FTR_SECTION` to a linker section in such memory.
 
 ## Performance
 
-The calls were timed on an STM32F103 at 72 MHz, built with `-O2 -fdata-sections`.
+The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
+`-O2 -fdata-sections`. The clone has a flash cache, and the code was in it.
 
 | Function | Cycles | Cycles with a full buffer |
 | --- | --: | --: |
