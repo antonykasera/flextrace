@@ -74,6 +74,16 @@ class Target:
                             "timestamps.")
         return version, clock
 
+    def recovered(self):
+        # firmware older than ftr_recover has a shorter ftr_info
+        return (self.elf.symbols["ftr_info"][1] >= 20
+                and self.server.words(self.info + 16, 1)[0] == 1)
+
+    def discard(self):
+        """Empty the buffer. After the next reset, ftr_recover returns false."""
+        wr, = self.server.words(self.rtt + 36, 1)
+        self.server.run(f"write_memory {self.rtt + 40:#x} 32 {wr}")
+
     def slots(self):
         """Return the number of tasks and queues that can have a name."""
         return sum(self.elf.symbols.get(table, (0, 0))[1] // ENTRY
@@ -133,7 +143,7 @@ class Target:
         buf, size, wr, rd = self.server.words(self.rtt + 28, 4)
         data = struct.pack(f"<{size // 4}I", *self.server.words(buf, size // 4))
         if mask:
-            self.server.run(f"write_memory {self.rtt + 40:#x} 32 {wr}")
+            self.discard()
             self.server.run(f"write_memory {self.info + 12:#x} 32 {mask}")
         return (data[rd:] + data[:wr] if wr < rd else data[rd:wr])[skip:]
 
@@ -198,11 +208,16 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
                         "firmware after the event.")
     info = {"program": os.path.basename(elf.path), "core": target.core(),
             "recorded": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+    recovered = target.recovered()
+    if recovered and not target.pending()[0]:
+        raise ToolError("The events from before the reset have already been saved. Reset the "
+                        "target to start a new trace.")
     print(f"Recording {info['program']} on a {info['core']}, timestamps at {clock / 1e6:g} MHz."
-          + (" Waiting for ftr_stop." if keep else "")
-          + ("" if seconds else " Press Ctrl-C to stop."), flush=True)
+          + (" The events are from before the last reset." if recovered
+             else (" Waiting for ftr_stop." if keep else "")
+             + ("" if seconds else " Press Ctrl-C to stop.")), flush=True)
 
-    if keep:
+    if keep or recovered:
         target.wait_for_stop(seconds)
         data = target.latest()
         if not data:
@@ -210,6 +225,8 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         writer = capture.Writer(output, clock, {**events, **target.names()}, info)
         writer.chunk(None, data)
         writer.close()
+        if recovered:
+            target.discard()
         return sum(1 for _, _, _, ident, _ in capture.read(output).records()
                    if ident != capture.ID_CONTROL), 0, None
 

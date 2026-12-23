@@ -181,6 +181,21 @@ class Record(unittest.TestCase):
             self.assertEqual(writes, [[hex(INFO + 12), "32", "0"], [hex(RTT + 40), "32", "8"],
                                       [hex(INFO + 12), "32", "31"]])
 
+    def test_recovered_events(self):
+        ring = 0x20000000
+        for version in 4, 5:
+            memory = VALID | {INFO + 4: version, INFO + 16: 1, RTT + 28: ring, RTT + 32: 32,
+                              RTT + 36: 16, RTT + 40: 8, ring + 8: 1, ring + 12: 6 << 16}
+            open(self.output + ".log", "w").close()
+            code, out, err = self.run_tool(memory=memory, commands=self.output + ".log")
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("at 72 MHz. The events are from before the last reset.\n", out)
+            self.assertEqual([i for *_, i, _ in capture.read(self.output).records()], [6])
+            with open(self.output + ".log", encoding="utf-8") as f:
+                self.assertEqual([line.split()[1:] for line in f if line.startswith("write_mem")],
+                                 [[hex(RTT + 40), "32", "16"]])
+            self.assertIn("have already been saved", self.error(memory=memory | {RTT + 40: 16}))
+
     def test_latest_events_messages(self):
         memory = VALID | {INFO + 4: 5}
         self.assertIn("Call ftr_stop", self.error("--until", "tick", memory=memory))
