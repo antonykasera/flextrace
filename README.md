@@ -1,0 +1,161 @@
+# flextrace
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+Event tracing for Cortex-M microcontrollers. The firmware records timestamped
+8-byte events in a RAM buffer, a debug probe reads them over SEGGER RTT while
+the core runs, and a Python script converts them to a timeline for
+[Perfetto](https://ui.perfetto.dev). Written in C11 with no allocation.
+
+## Example
+
+```c
+#include "ftr.h"
+#include "stm32f1xx.h"
+
+enum { TRACE_LOOP = 1, TRACE_TICK, TRACE_LEVEL };
+
+static uint32_t trace_buf[512];
+static volatile uint32_t ticks;
+
+void SysTick_Handler(void) {
+  ftr_mark(TRACE_TICK);
+  ticks++;
+}
+
+int main(void) {
+  SysTick_Config(SystemCoreClock / 1000); /* 1 ms */
+  ftr_init(trace_buf, sizeof trace_buf);
+  for (uint32_t t = 0;; t++) {
+    while (ticks == t) {
+    }
+    ftr_begin(TRACE_LOOP);
+    ftr_value(TRACE_LEVEL, (int16_t)(t % 100));
+    ftr_end(TRACE_LOOP);
+  }
+}
+```
+
+With this firmware running on an STM32F103 at 72 MHz, start the RTT server in
+OpenOCD:
+
+```sh
+openocd -f interface/stlink.cfg -f target/stm32f1x.cfg -c init \
+        -c 'rtt setup 0x20000000 0x5000 "SEGGER RTT"' \
+        -c 'rtt polling_interval 10' -c 'rtt start' \
+        -c 'rtt server start 9090 0'
+```
+
+The two numbers after `rtt setup` are the start and size of RAM. The polling
+interval is in milliseconds. OpenOCD reads up to 1024 bytes at a time, and the
+buffer must hold the events recorded between two reads. In a second terminal,
+capture until Ctrl-C and convert the result:
+
+```sh
+nc localhost 9090 > trace.bin
+python3 tools/ftr_decode.py trace.bin --clock 72e6 --names names.txt -o trace.json
+```
+
+`names.txt` gives the event IDs their names:
+
+```text
+1 loop
+2 tick
+3 level
+```
+
+Open `trace.json` in Perfetto. Event IDs have a track of their own.
+
+OpenOCD reads the buffer while a client is connected. A capture starts with the
+events that were already in the buffer. If the buffer was full, a gap follows
+them.
+
+## API
+
+| Function | Records | Perfetto shows |
+| --- | --- | --- |
+| `ftr_begin(id)`, `ftr_end(id)` | The start and end of a span | A slice |
+| `ftr_mark(id)` | A point in time | An instant |
+| `ftr_value(id, value)` | An `int16_t` sample | A counter |
+
+`ftr_init(buf, size)` starts the trace. IDs run from 0 to `FTR_ID_MAX`
+(16382). The functions can be called from thread mode and from interrupts,
+except NMI and HardFault. They mask interrupts while they write an event.
+
+When the buffer is full, new events are dropped. The next event that fits is
+preceded by a record of how many were lost, and the script marks the gap on the
+timeline. The record format is in [docs/format.md](docs/format.md).
+
+## Timestamps
+
+| Core | Source |
+| --- | --- |
+| Cortex-M3, M4, M7, M33 | DWT cycle counter, started by `ftr_init` |
+| Cortex-M0, M0+, M23 | `uint32_t ftr_time(void)`, defined by the application |
+
+The script unwraps the 32-bit timestamps. Two consecutive events must be less
+than 2^32 ticks apart, which is 59 seconds at 72 MHz. A longer gap appears
+shorter on the timeline. The DWT counter stops while the core sleeps in WFI on
+some devices.
+
+On a Cortex-M7 with the data cache enabled, place the buffer and the library's
+`.bss` in non-cacheable memory.
+
+## Performance
+
+Recording an event takes 54 cycles on an STM32F103 at 72 MHz (`-O2`). Dropping
+one because the buffer is full takes 38.
+
+The SWD clock limits how fast the probe can read. An ST-Link V2 read 7,600
+events per second at OpenOCD's default of 1 MHz, and 19,900 at 4 MHz. Add
+`-c 'adapter speed 4000'` before `-c init` to select 4 MHz.
+
+## Configuration
+
+Define these macros for the whole build:
+
+| Macro | Effect |
+| --- | --- |
+| `FTR_DISABLE` | Compiles the trace calls out |
+| `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` on all cores |
+| `FTR_ASSERT_FAIL(file, line)` | Called when an assertion fails, a trap by default |
+| `FTR_DISABLE_ASSERT` | Compiles the assertions out |
+
+## Installation
+
+Add the repository as a submodule in `lib/flextrace`, then use one of the
+build files.
+
+Make:
+
+```make
+include lib/flextrace/flextrace.mk
+CFLAGS += $(FLEXTRACE_CFLAGS)
+SRCS   += $(FLEXTRACE_SRCS)
+```
+
+CMake:
+
+```cmake
+set(FLEXTRACE_DEFINES FTR_CUSTOM_TIME)   # optional
+add_subdirectory(lib/flextrace)
+target_link_libraries(app PRIVATE flextrace::flextrace)
+```
+
+The library needs a GCC or clang compiler. The script needs Python 3.8 or
+later and has no other dependencies.
+
+## Testing
+
+```sh
+make               # host tests, script tests, cross-builds, lint
+make docs-check    # Doxygen, output in build/doxygen/html
+make cmake-check   # a CMake project that links the library
+```
+
+`make help` lists the other targets. The [changelog](CHANGELOG.md) lists the
+changes.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
