@@ -55,7 +55,7 @@ class Convert(unittest.TestCase):
         self.assertEqual([(e["pid"], e["args"]["name"]) for e in trace["traceEvents"]
                           if e["ph"] == "M"],
                          [(0, "firmware"), (1, "interrupts"), (1, "SysTick_Handler"),
-                          (1, "IRQ 28"), (0, "event 1"), (0, "events lost")])
+                          (1, "IRQ 28"), (0, "event 1"), (0, "recording")])
         self.assertEqual({e["pid"] for e in trace["traceEvents"] if e.get("tid") in (tick, irq)},
                          {1})
 

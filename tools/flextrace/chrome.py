@@ -33,7 +33,7 @@ def convert(capture):
 
     def event(ident):
         if ident == ID_CONTROL:
-            return Event("events lost")
+            return Event("recording")
         return lookup(ident, capture.events)
 
     def label(state):
@@ -71,8 +71,7 @@ def convert(capture):
     for ns, ticks, kind, ident, value in capture.records():
         us = ticks * 1e6 / capture.clock
         if buffered and ns is not None:
-            out.append({"name": "recording started", "ph": "i", "pid": FIRMWARE, "ts": us,
-                        "s": "g"})
+            emit("i", ID_CONTROL, us, name="recording started", s="t")
         buffered = ns is None
         if ident == ID_CONTROL:
             if kind != MARK:
@@ -88,7 +87,7 @@ def convert(capture):
                 for mutex, holder in held.items():
                     emit("E", mutex, last_us, name=holder)
                 tracker, held = None, {}
-            emit("i", ident, us, s="t", args={"count": value})
+            emit("i", ident, us, name="events lost", s="t", args={"count": value})
             last_us = us
             continue
         if tracker is None:
