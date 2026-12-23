@@ -14,7 +14,7 @@ from .names import Event
 
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
-FORMAT = 3
+FORMAT = 4
 CHUNK = struct.Struct("<QI")  # arrival time in nanoseconds, number of bytes
 BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
@@ -139,7 +139,8 @@ def read(path, clock=None):
         clock = float(clock or header["clock_hz"])
         if not (math.isfinite(clock) and clock > 0):
             raise ValueError
-        events = {int(e["id"]): Event(str(e["name"]), str(e["unit"]), float(e["scale"]))
+        events = {int(e["id"]): Event(str(e["name"]), str(e["unit"]), float(e["scale"]),
+                                    str(e.get("type", "")))
                   for e in header["events"]}
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ToolError(f"{path} is damaged. Record it again.") from None

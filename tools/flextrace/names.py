@@ -13,6 +13,7 @@ from .elf import MAX_VECTORS
 from .errors import ToolError
 
 SECTION = ".ftr_names"
+ID_QUEUE = 0x3C00  # the queue number is added
 ID_TASK = 0x3D00  # the task number is added, 0 for tasks without a number
 ID_EXCEPTION = 0x3E00  # the exception number is added
 EXCEPTIONS = {2: "NMI", 3: "HardFault", 4: "MemManage", 5: "BusFault", 6: "UsageFault",
@@ -23,6 +24,7 @@ class Event(NamedTuple):
     name: str
     unit: str = ""
     scale: float = 1.0
+    type: str = ""  # queue, semaphore or mutex
 
     def label(self):
         return f"{self.name} [{self.unit}]" if self.unit else self.name
@@ -70,6 +72,8 @@ def lookup(ident, events):
         return events[ident]
     if number in EXCEPTIONS:
         return Event(EXCEPTIONS[number])
+    if ID_QUEUE <= ident < ID_TASK:
+        return Event(f"queue {ident - ID_QUEUE}", type="queue")
     if ID_TASK <= ident < ID_EXCEPTION:
         return Event(f"task {ident - ID_TASK}" if ident > ID_TASK else "other tasks")
     return Event(f"IRQ {number - 16}" if 16 <= number < MAX_VECTORS else f"event {ident}")

@@ -8,10 +8,10 @@ import collections
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
 from .names import Event, lookup
-from .tracker import Tracker, is_interrupt, is_task, split
+from .tracker import FULL, NOTIFIED, Tracker, Wait, is_interrupt, is_queue, is_task, split
 
-FIRMWARE, INTERRUPTS, TASKS = range(3)  # processes, which Perfetto shows as groups
-PROCESSES = "firmware", "interrupts", "tasks"
+FIRMWARE, INTERRUPTS, TASKS, QUEUES = range(4)  # processes, which Perfetto shows as groups
+PROCESSES = "firmware", "interrupts", "tasks", "queues"
 
 
 def convert(capture):
@@ -27,6 +27,7 @@ def convert(capture):
     shared = shared_spans(segments)
     segments = iter(segments)
     tracker = None
+    held = {}  # {mutex: name of the task that holds it}
     last_us = 0.0
     buffered = False
 
@@ -34,6 +35,14 @@ def convert(capture):
         if ident == ID_CONTROL:
             return Event("events lost")
         return lookup(ident, capture.events)
+
+    def label(state):
+        if not isinstance(state, Wait):
+            return state
+        if state.queue is None:
+            return "waits for a notification"
+        space = "space in " if state.ends == BEGIN else ""
+        return f"waits for {space}{event(state.queue).name}"
 
     def argument(ident, value):
         return {"args": {"arg": value}} if ident in with_arg else {}
@@ -45,7 +54,8 @@ def convert(capture):
                         "args": {"name": PROCESSES[pid]}})
 
     def emit(ph, ident, us, task=None, name=None, **extra):
-        pid = TASKS if is_task(ident) else INTERRUPTS if is_interrupt(ident) else FIRMWARE
+        pid = (TASKS if is_task(ident) else INTERRUPTS if is_interrupt(ident)
+               else QUEUES if is_queue(ident) else FIRMWARE)
         tid, track = ident, event(ident).name
         if task and ident in shared:
             tid, track = task << 16 | ident, f"{track} ({event(task).name})"
@@ -74,8 +84,10 @@ def convert(capture):
                         if begin:
                             emit("E", span, last_us, task)
                 for task, state in tracker.states.items():
-                    emit("E", task, last_us, name=state)
-                tracker = None
+                    emit("E", task, last_us, name=label(state))
+                for mutex, holder in held.items():
+                    emit("E", mutex, last_us, name=holder)
+                tracker, held = None, {}
             emit("i", ident, us, s="t", args={"count": value})
             last_us = us
             continue
@@ -83,12 +95,28 @@ def convert(capture):
             tracker = Tracker(next(segments))
             for task, state in tracker.states.items():
                 emit("B", task, us, name=state)
-        if is_task(ident):
+        if is_queue(ident):
+            tracker.queue(kind, ident, value)
+            if kind == MARK:
+                if value == FULL:
+                    emit("i", ident, us, s="t", name=f"{event(ident).name} is full")
+            elif event(ident).type != "mutex":
+                emit("C", ident, us, args={"items": value})
+            elif kind == END:
+                held[ident] = event(tracker.running).name if tracker.running else "taken"
+                emit("B", ident, us, name=held[ident])
+            elif ident in held:
+                emit("E", ident, us, name=held.pop(ident))
+        elif is_task(ident):
+            if kind == VALUE and value == NOTIFIED:
+                source = tracker.source()
+                emit("i", ident, us, s="t", name="notified",
+                     **({"args": {"by": event(source).name}} if source else {}))
             for task, old, new in tracker.task(kind, ident, value):
                 if old:
-                    emit("E", task, us, name=old)
+                    emit("E", task, us, name=label(old))
                 if new:
-                    emit("B", task, us, name=new)
+                    emit("B", task, us, name=label(new))
         elif kind == BEGIN:
             tracker.open(ident, True)
             emit("B", ident, us, tracker.running, **argument(ident, value))
@@ -97,7 +125,7 @@ def convert(capture):
             if begin:
                 emit("E", ident, us, task)
         elif kind == VALUE:
-            _, unit, scale = event(ident)
+            _, unit, scale, _ = event(ident)
             # Perfetto appends the key to the name of the counter
             emit("C", ident, us, args={unit or "value": value * scale})
         else:
