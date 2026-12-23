@@ -20,6 +20,7 @@
 #define configTOTAL_HEAP_SIZE 4096
 #define configMAX_TASK_NAME_LEN 16
 #define configUSE_TRACE_FACILITY 1
+#define configQUEUE_REGISTRY_SIZE 1
 #define configASSERT(x)                                                        \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -38,6 +39,7 @@
 #define xPortPendSVHandler PendSV_Handler
 #define xPortSysTickHandler SysTick_Handler
 
+#define FTR_FREERTOS_QUEUES 1
 #include "ftr_freertos.h"
 
 #endif /* FREERTOS_CONFIG_H */

@@ -119,6 +119,7 @@ int main(void) {
   clock_72mhz();
   ftr_init(trace_buf, sizeof trace_buf, configCPU_CLOCK_HZ);
   samples = xQueueCreate(4, sizeof(uint16_t));
+  vQueueAddToRegistry(samples, "samples");
   xTaskCreate(control, "control", configMINIMAL_STACK_SIZE, NULL, 3, NULL);
   xTaskCreate(filter, "filter", configMINIMAL_STACK_SIZE, NULL, 2,
               &filter_task);
