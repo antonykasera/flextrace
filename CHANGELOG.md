@@ -1,5 +1,13 @@
 # flextrace changelog
 
+## Unreleased
+
+- With `FTR_KEEP_LATEST`, new events replace the oldest ones when the buffer is full. `flextrace record` waits for `ftr_stop()` and saves the last events before it.
+- `ftr_stop()` stops the trace and `ftr_start()` continues it. Perfetto marks the point where the trace continues.
+- In Perfetto, lost events and the start of the recording are shown in a track named `recording`.
+- The Zephyr module has the option `CONFIG_FLEXTRACE_KEEP_LATEST`.
+- Firmware built with `FTR_KEEP_LATEST` has trace format 5. The `flextrace` command must be updated to record it.
+
 ## v0.4.0 (2026-12-23)
 
 - With `FTR_FREERTOS_QUEUES` set to 1, `ftr_freertos.h` also records queues, semaphores, mutexes and task notifications. Adding an item to a queue takes 77 cycles more on an STM32F103.

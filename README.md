@@ -94,6 +94,25 @@ recording as a JSON file for Perfetto:
 flextrace convert trace.ftr -o trace.json
 ```
 
+### Latest events
+
+If `FTR_KEEP_LATEST` is defined for the whole build, new events replace the
+oldest ones when the buffer is full. The application stops the trace when a
+fault occurs, and the buffer then holds the events that led to it:
+
+```c
+void HardFault_Handler(void) {
+  ftr_stop();
+  for (;;) {
+  }
+}
+```
+
+`flextrace record` waits for `ftr_stop` and saves the events in the buffer. It
+can also be started after the fault, if the target has not been reset. With `-t`
+or Ctrl-C, it saves the events of a trace that is still running, and the trace
+continues with an empty buffer. The `--until` option is not supported.
+
 ## Reports
 
 `flextrace report` prints the CPU load and the times in a recording. The program
@@ -134,7 +153,8 @@ load [%]    999    0  24.98   50
 | P99 us | Time that 99% of the spans do not exceed |
 
 `Busy` is the CPU load if all the work runs in spans and the idle loop is outside
-them. When events are lost, the gap is left out of the shares and the times.
+them. When events are lost or the trace is stopped, the gap is left out of the
+shares and the times.
 
 The shares assume that spans nest. The tasks of [FreeRTOS](#freertos) and the
 threads of [Zephyr](#zephyr) are recorded, and spans are followed per task. With
@@ -221,12 +241,19 @@ int32_t halve(int32_t x) {
 }
 ```
 
-The functions can be called from thread mode and from interrupts, except NMI
-and HardFault. They mask interrupts while they write an event.
+`ftr_start` and the functions that record events can be called from thread mode
+and from interrupts, except NMI and HardFault. They mask interrupts while they
+write an event.
+
+`ftr_stop()` stops the trace and `ftr_start()` continues it. The events in between
+are discarded, and Perfetto shows a mark where the trace continues. All handlers
+can call `ftr_stop`, including NMI and HardFault.
 
 When the buffer is full, new events are dropped. The next event that fits is
 preceded by a record of how many were lost, and the converter marks the gap on
-the timeline. The record format is in [docs/format.md](docs/format.md).
+the timeline. With `FTR_KEEP_LATEST`, new events replace the oldest ones, as
+described in [Latest events](#latest-events). The record format is in
+[docs/format.md](docs/format.md).
 
 ## Event names
 
@@ -440,6 +467,7 @@ flextrace record build/zephyr/zephyr.elf -t 2 --open
 | Option | Effect |
 | --- | --- |
 | `CONFIG_FLEXTRACE_BUFFER_SIZE` | Size of the event buffer, 4096 bytes by default |
+| `CONFIG_FLEXTRACE_KEEP_LATEST` | Replaces the oldest events when the buffer is full, off by default |
 | `CONFIG_FLEXTRACE_THREADS` | Records threads and interrupts, on by default with `CONFIG_TRACING_USER` |
 | `CONFIG_FLEXTRACE_MAX_THREADS` | Number of threads with a name, 16 by default |
 | `CONFIG_FLEXTRACE_KERNEL_TIME` | Takes timestamps from `k_cycle_get_32`, on by default for cores without a DWT counter |
@@ -469,10 +497,12 @@ with its default optimization for size.
 The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
 `-O2 -fdata-sections`. The clone has a flash cache, and the code was in it.
 
-| Function | Cycles | Cycles with a full buffer |
-| --- | --: | --: |
-| `ftr_begin`, `ftr_end`, `ftr_mark`, `ftr_value` | 61 | 45 |
-| `ftr_value32` | 75 | 48 |
+| Build | Buffer | `ftr_begin`, `ftr_end`, `ftr_mark`, `ftr_value` (cycles) | `ftr_value32` (cycles) |
+| --- | --- | --: | --: |
+| Default | Has space | 60 | 77 |
+| Default | Full, the event is dropped | 46 | 51 |
+| `FTR_KEEP_LATEST` | Has space | 50 | 68 |
+| `FTR_KEEP_LATEST` | Full, the oldest event is replaced | 57 | 75 |
 
 [docs/results.md](docs/results.md) has the flash and RAM use, and the same
 measurements for three other recorders.
@@ -488,6 +518,7 @@ Define these macros for the whole build:
 | Macro | Effect |
 | --- | --- |
 | `FTR_DISABLE` | Compiles the trace calls out |
+| `FTR_KEEP_LATEST` | Replaces the oldest events when the buffer is full. See [Latest events](#latest-events). |
 | `FTR_SYSTICK_TIME` | Takes timestamps from SysTick on cores with a DWT counter |
 | `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` |
 | `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
