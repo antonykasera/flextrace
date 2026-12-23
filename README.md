@@ -30,17 +30,17 @@ interrupt.
 #include "ftr.h"
 #include "stm32f1xx.h"
 
-enum { TRACE_LOOP = 1, TRACE_TICK, TRACE_LEVEL };
+enum { TRACE_LOOP = 1, TRACE_LEVEL };
 FTR_NAME(TRACE_LOOP, "loop");
-FTR_NAME(TRACE_TICK, "tick");
 FTR_COUNTER(TRACE_LEVEL, "level", "%", 1);
 
 static uint32_t trace_buf[512];
 static volatile uint32_t ticks;
 
 void SysTick_Handler(void) {
-  ftr_mark(TRACE_TICK);
+  ftr_isr_enter();
   ticks++;
+  ftr_isr_exit();
 }
 
 int main(void) {
@@ -103,26 +103,26 @@ in `examples/bluepill` gives this output:
 $ flextrace report trace.ftr
 Program:   bluepill.elf
 Core:      Cortex-M3
-Recorded:  2026-12-23T16:44:00+03:00
-Duration:  10.001 s
-Events:    27014, 0 lost
+Recorded:  2026-12-23T17:19:29+03:00
+Duration:  9.992 s
+Events:    26989, 0 lost
 Busy:      25.9%
 
-Spans   Count  Self %  Total %   Min us  Median us   P99 us   Max us
-filter   1000    15.2     15.3  1527.12    1527.12  1527.25  1527.25
-draw     1000     9.6      9.7     8.38     964.88  1884.25  1921.75
-tick    10002     0.9      0.9     8.75       8.75     8.75     8.75
-frame    1000     0.2     25.2  1559.50    2516.00  3435.50  3473.00
+Spans            Count  Self %  Total %   Min us  Median us   P99 us   Max us
+filter             999    15.2     15.3  1527.62    1527.62  1527.62  1527.62
+draw               999     9.6      9.6     8.25     965.25  1922.62  1922.62
+SysTick_Handler   9993     0.9      0.9     9.00       9.00     9.00    10.38
+frame              999     0.2     25.2  1559.50    2516.50  3473.88  3473.88
 
-Time between starts  Count     Min us  Median us      Max us
-filter                1000    9999.75   10000.00    10000.25
-draw                  1000    9999.62   10000.00    10000.38
-tick                 10002     997.88    1000.00     1002.12
-frame                 1000    9999.75   10000.00    10000.25
-peak                    10  999999.62  999999.62  1000000.38
+Time between starts  Count      Min us   Median us      Max us
+filter                 999    10000.00    10000.00    10000.00
+draw                   999    10000.00    10000.00    10000.00
+SysTick_Handler       9993      997.38     1000.00     1002.62
+frame                  999    10000.00    10000.00    10000.00
+peak                    10  1000000.00  1000000.00  1000000.00
 
-Values    Count  Min  Mean  Max
-load [%]   1000    0    25   50
+Values    Count  Min   Mean  Max
+load [%]    999    0  24.98   50
 ```
 
 | Figure | Meaning |
@@ -154,7 +154,7 @@ lost = 0
 [filter]
 max_us = 1600
 
-[tick]
+[SysTick_Handler]
 max_us = 12
 period_max_us = 1010
 ```

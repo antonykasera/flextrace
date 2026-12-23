@@ -23,8 +23,7 @@
 #define LED_ON (1UL << 29) /* PC13, active low */
 #define LED_OFF (1UL << 13)
 
-enum { TICK, FRAME, FILTER, DRAW, LOAD, PEAK };
-FTR_NAME(TICK, "tick");
+enum { FRAME, FILTER, DRAW, LOAD, PEAK };
 FTR_NAME(FRAME, "frame");
 FTR_NAME(FILTER, "filter");
 FTR_NAME(DRAW, "draw");
@@ -36,9 +35,9 @@ static volatile uint32_t ticks;
 
 void SysTick_Handler(void) {
   ftr_tick();
-  ftr_begin(TICK);
+  ftr_isr_enter();
   ticks++;
-  ftr_end(TICK);
+  ftr_isr_exit();
 }
 
 static void wait_until(uint32_t t) {
