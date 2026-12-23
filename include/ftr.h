@@ -61,6 +61,55 @@ extern "C" {
 #define FTR_KIND_VALUE 3U
 /** @endcond */
 
+/** @cond */
+#ifdef __cplusplus
+#define FTR_STATIC_ASSERT static_assert
+#else
+#define FTR_STATIC_ASSERT _Static_assert
+#endif
+
+#define FTR_STR_(x) #x
+#define FTR_STR(x) FTR_STR_(x)
+
+#if defined(__ELF__) && !defined(FTR_DISABLE)
+/* "i" needs extended asm, which would read a % in the text as an operand */
+#define FTR_NOTE(id, text, unit, scale)                                        \
+  __attribute__((used, section(".text.ftr_name"))) static void ftr_name_##id(  \
+      void) {                                                                  \
+    __asm volatile(".pushsection .ftr_names,\"\",%%note\n\t"                   \
+                   ".balign 4\n\t.4byte 4, 2f-1f, 1\n\t.asciz \"FTR\"\n"       \
+                   "1:\t.4byte %c0\n\t.popsection" ::"i"(id));                 \
+    __asm volatile(".pushsection .ftr_names,\"\",%note\n\t"                    \
+                   ".asciz \"" text "\"\n\t.asciz \"" unit "\"\n\t"            \
+                   ".asciz \"" scale "\"\n2:\t.balign 4\n\t.popsection");      \
+  }                                                                            \
+  FTR_STATIC_ASSERT((uint32_t)(id) <= FTR_ID_MAX, "event ID above FTR_ID_MAX")
+#else
+#define FTR_NOTE(id, text, unit, scale)                                        \
+  FTR_STATIC_ASSERT((uint32_t)(id) <= FTR_ID_MAX, "event ID above FTR_ID_MAX")
+#endif
+/** @endcond */
+
+/**
+ * @name Event names
+ * Placed at file scope. The text goes to a section of the ELF file that is not
+ * loaded to the target. It must be a string literal without quotation marks or
+ * backslashes.
+ * @{
+ */
+
+/** Name an event; id is an enumerator, a macro or an integer literal. */
+#define FTR_NAME(id, text) FTR_NOTE(id, text, "", "")
+
+/**
+ * Name a value, with its unit and the decimal number that converts a sample to
+ * that unit.
+ */
+#define FTR_COUNTER(id, text, unit, scale)                                     \
+  FTR_NOTE(id, text, unit, FTR_STR(scale))
+
+/** @} */
+
 #ifndef FTR_DISABLE
 
 /**

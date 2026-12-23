@@ -45,3 +45,16 @@ writes them before the RTT control block becomes valid.
 | 0 | `FTRI` in ASCII |
 | 1 | Format version, 1 |
 | 2 | Frequency of the timestamps in Hz |
+
+## Event names
+
+`FTR_NAME` and `FTR_COUNTER` add an ELF note to the section `.ftr_names`, which
+is not loaded to the target. The owner of the note is `FTR` and its type is 1.
+The descriptor holds these fields:
+
+| Field | Content |
+| --- | --- |
+| ID | 32-bit little-endian word |
+| Name | NUL-terminated UTF-8 |
+| Unit | NUL-terminated UTF-8, empty for `FTR_NAME` |
+| Scale | NUL-terminated decimal number, empty for `FTR_NAME` |
