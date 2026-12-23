@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Antony Kasera
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig FLEXTRACE
+	bool "flextrace"
+	depends on CPU_CORTEX_M && !SMP
+	select STM32_ENABLE_DEBUG_SLEEP_STOP if SOC_FAMILY_STM32
+	help
+	  Trace events in a RAM buffer that a debugger reads over SEGGER RTT.
+	  The trace starts during kernel initialization, before the first
+	  thread runs.
+
+if FLEXTRACE
+
+config FLEXTRACE_BUFFER_SIZE
+	int "Buffer size in bytes"
+	default 4096
+	range 32 1073741824
+	help
+	  A power of two. An event takes 8 bytes.
+
+config FLEXTRACE_THREADS
+	bool "Record threads and interrupts"
+	default y
+	depends on TRACING_USER && !USE_SWITCH
+	help
+	  Implements the thread and interrupt callbacks of
+	  CONFIG_TRACING_USER. The application must not define the same
+	  callbacks.
+
+config FLEXTRACE_MAX_THREADS
+	int "Number of threads with a name"
+	default 16
+	range 1 254
+	depends on FLEXTRACE_THREADS
+
+config FLEXTRACE_KERNEL_TIME
+	bool "Take timestamps from the kernel cycle counter"
+	default y if !CPU_CORTEX_M_HAS_DWT || QEMU_TARGET
+	help
+	  Uses k_cycle_get_32() instead of the DWT cycle counter.
+
+config FLEXTRACE_CLOCK_HZ
+	int "Timestamp frequency in Hz"
+	default SYS_CLOCK_HW_CYCLES_PER_SEC if CORTEX_M_SYSTICK || FLEXTRACE_KERNEL_TIME
+	help
+	  The CPU clock with the DWT cycle counter. It has no default when
+	  the system timer is not SysTick.
+
+config FLEXTRACE_ASSERT
+	bool "Check arguments"
+	default y
+
+endif

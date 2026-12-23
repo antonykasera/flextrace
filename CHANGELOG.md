@@ -5,6 +5,7 @@
 - `ftr_freertos.h` records the task switches of FreeRTOS. Perfetto shows when a task runs and when it waits for the CPU.
 - `flextrace report` prints the CPU share of the tasks and the time from a task becoming ready until it runs. `--limits` accepts these figures.
 - With FreeRTOS, `flextrace report` assigns a span to the task that opened it. The time of other tasks no longer counts in `Self %`.
+- The repository is a Zephyr module, which records threads and interrupts without calls in the application.
 - With Zephyr, interrupts are named after the handlers in the kernel's software table.
 - The trace format is now version 3. The `flextrace` command must be updated to record firmware built with this release.
 - `flextrace record` reports an OpenOCD older than 0.12. It used to report that the target's memory could not be read.
