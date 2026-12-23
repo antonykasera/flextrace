@@ -4,10 +4,8 @@
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
+from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE, signed
 from .names import Event
-
-MARK, BEGIN, END, VALUE = range(4)
-ID_CONTROL = 0x3FFF
 
 
 def convert(capture):
@@ -52,10 +50,9 @@ def convert(capture):
                 depth[ident] -= 1
                 emit("E", ident, us)
         elif kind == VALUE:
-            signed = value - 0x10000 if value & 0x8000 else value
             _, unit, scale = event(ident)
             # Perfetto appends the key to the name of the counter
-            emit("C", ident, us, args={unit or "value": signed * scale})
+            emit("C", ident, us, args={unit or "value": signed(value) * scale})
         else:
             emit("i", ident, us, s="t")
         last_us = us

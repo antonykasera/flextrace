@@ -17,7 +17,6 @@ MAGIC, FORMAT = 0x49525446, 1  # "FTRI"
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
-ID_CONTROL = 0x3FFF
 
 
 class Target:
@@ -145,13 +144,13 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
                 for at in range(4, len(data), capture.RECORD):
                     event, = struct.unpack_from("<I", data, at)
                     ident, kind = event >> 16 & 0x3FFF, event >> 30
-                    if ident != ID_CONTROL:
+                    if ident != capture.ID_CONTROL:
                         count += 1
                         live = live or ns is not None
                         if ident == until and ns is not None:
                             data, done = data[:at + 4], True
                             break
-                    elif kind == 0 and live:
+                    elif kind == capture.MARK and live:
                         lost += event & 0xFFFF
                 writer.chunk(ns, data)
                 if done:
@@ -166,15 +165,3 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         raise ToolError("No events arrived. Check that the firmware reaches its ftr_begin, "
                         "ftr_mark or ftr_value calls.")
     return count, lost, time.monotonic() - begin
-
-
-def find_event(text, events):
-    """Return the ID of an event given by name or number."""
-    for ident, event in events.items():
-        if event.name == text:
-            return ident
-    try:
-        return int(text, 0)
-    except ValueError:
-        raise ToolError(f'The program has no event named "{text}". '
-                        "flextrace info lists the names.") from None

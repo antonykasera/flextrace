@@ -20,6 +20,13 @@ BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
 RECORD = 8
 MAX_LATENCY = 0.05  # seconds that a record may take to reach the host
+MARK, BEGIN, END, VALUE = range(4)
+ID_CONTROL = 0x3FFF
+
+
+def signed(value):
+    """Return the int16_t in the value field of a record."""
+    return value - 0x10000 if value & 0x8000 else value
 
 
 class Capture:

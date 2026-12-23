@@ -76,7 +76,7 @@ def cmd_record(args):
     if not has_trace(elf):
         raise ToolError(f"{elf.path} does not contain flextrace. {NO_TRACE}")
     events = names.from_elf(elf)
-    until = record.find_event(args.until, events) if args.until else None
+    until = names.find(args.until, events) if args.until else None
     if args.server:
         server = openocd.join(args.server)
     else:
@@ -124,11 +124,11 @@ def capture_info(cap):
     counts, start, ticks, lost, before = collections.Counter(), 0, 0, 0, 0
     live = False
     for ns, ticks, kind, ident, value in cap.records():
-        if ident != chrome.ID_CONTROL:
+        if ident != capture.ID_CONTROL:
             counts[ident] += 1
             if ns is not None and not live:
                 live, start, before, lost = True, ticks, lost, 0
-        elif kind == chrome.MARK:
+        elif kind == capture.MARK:
             lost += value
     for key in ("program", "core", "recorded"):
         if key in cap.info:

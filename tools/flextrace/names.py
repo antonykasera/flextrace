@@ -68,3 +68,15 @@ def from_file(path):
                                 "Use the form `1 adc_isr`.") from None
             add(events, ident, Event(name), path)
     return events
+
+
+def find(text, events):
+    """Return the ID of an event given by name or number."""
+    for ident, event in events.items():
+        if event.name == text:
+            return ident
+    try:
+        return int(text, 0)
+    except ValueError:
+        raise ToolError(f'The program has no event named "{text}". '
+                        "flextrace info lists the names.") from None
