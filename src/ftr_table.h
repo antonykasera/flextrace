@@ -11,6 +11,8 @@
 
 #include "ftr.h"
 #include "ftr_port.h"
+#include "ftr_rtt.h"
+#include <string.h>
 
 /* Starting after the last number delays the reuse of a number. */
 static inline uint32_t ftr_table_take(uint8_t *taken, uint32_t *next,
@@ -29,6 +31,20 @@ static inline uint32_t ftr_table_take(uint8_t *taken, uint32_t *next,
   }
   ftr_unlock(key);
   return number;
+}
+
+/* The names are random after power-up, and the host would list them. */
+static inline void ftr_table_clear(uint8_t *cleared, char *names, size_t size) {
+#ifdef FTR_NOINIT_SECTION
+  if (*cleared == 0U && ftr_info.recovered == 0U) {
+    *cleared = 1U;
+    memset(names, 0, size);
+  }
+#else
+  (void)cleared;
+  (void)names;
+  (void)size;
+#endif
 }
 
 static inline void ftr_table_name(char *to, const char *name, uint32_t size) {

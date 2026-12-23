@@ -12,6 +12,7 @@
 #ifndef FTR_H
 #define FTR_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -104,6 +105,17 @@ extern "C" {
  */
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
 
+/**
+ * Return true if buf holds events from before a reset. They stay in the buffer
+ * for the debugger until `ftr_init` starts a new trace. Must be called before
+ * the first task is created.
+ *
+ * @param buf      in memory that the startup code does not clear
+ * @param size     same as before the reset
+ * @param clock_hz same as before the reset
+ */
+bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz);
+
 /** Stop the trace. NMI and HardFault handlers can also call it. */
 void ftr_stop(void);
 
@@ -133,6 +145,13 @@ FTR_INLINE void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   (void)buf;
   (void)size;
   (void)clock_hz;
+}
+
+FTR_INLINE bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz) {
+  (void)buf;
+  (void)size;
+  (void)clock_hz;
+  return false;
 }
 
 FTR_INLINE void ftr_stop(void) {}

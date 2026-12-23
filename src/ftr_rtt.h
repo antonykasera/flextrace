@@ -18,6 +18,12 @@
 #define FTR_PROBE_DATA __attribute__((used))
 #endif
 
+#ifdef FTR_NOINIT_SECTION
+#define FTR_KEPT_DATA __attribute__((used, section(FTR_NOINIT_SECTION)))
+#else
+#define FTR_KEPT_DATA FTR_PROBE_DATA
+#endif
+
 /* layout defined by SEGGER RTT */
 typedef struct {
   const char *name;
@@ -47,6 +53,7 @@ typedef struct {
   uint32_t format;
   uint32_t clock_hz;
   uint32_t mask; /* buffer size - 1, or 0 while the trace is stopped */
+  uint32_t recovered;
 } FTR_Info;
 
 #define FTR_TASK_NAME 16U

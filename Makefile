@@ -37,10 +37,10 @@ $(HOST_BUILD)/stream: test/tools/stream.c $(LIB_SRCS) $(TEST_HDRS)
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_CFLAGS) test/tools/stream.c $(LIB_SRCS) -o $@
 
-$(HOST_BUILD)/test_keep: test/keep/main.c src/ftr.c $(TEST_HDRS)
+$(HOST_BUILD)/test_keep: test/keep/main.c $(LIB_SRCS) $(TEST_HDRS)
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_CFLAGS) -DFTR_KEEP_LATEST -Itest/host \
-		-include test/host/test_trap.h test/keep/main.c src/ftr.c -o $@
+	$(HOST_CC) $(HOST_CFLAGS) -DFTR_KEEP_LATEST -DFTR_NOINIT_SECTION='".noinit"' -Itest/host \
+		-include test/host/test_trap.h test/keep/main.c $(LIB_SRCS) -o $@
 
 host-test: $(HOST_BUILD)/test_runner $(HOST_BUILD)/test_keep
 	./$(HOST_BUILD)/test_runner
@@ -96,6 +96,7 @@ lint:
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_CUSTOM_TIME $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_SYSTICK_TIME $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_KEEP_LATEST $(LIB_SRCS)
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_NOINIT_SECTION='".noinit"' $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_SECTION='".trace"' $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_DISABLE_ASSERT $(LIB_SRCS)
 	@for h in $(LIB_HDRS); do \

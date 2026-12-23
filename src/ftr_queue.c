@@ -22,22 +22,24 @@ _Static_assert(FTR_QUEUES >= 1 && FTR_QUEUES <= 0xFF,
 
 #define TYPE (FTR_QUEUE_NAME - 1U)
 
-FTR_PROBE_DATA _Alignas(4) char ftr_queue_names[FTR_QUEUES][FTR_QUEUE_NAME];
+FTR_KEPT_DATA _Alignas(4) char ftr_queue_names[FTR_QUEUES][FTR_QUEUE_NAME];
 
 static uint8_t taken[FTR_QUEUES];
 static uint32_t next;
+static uint8_t cleared;
 
 uint32_t ftr_queue_create(FTR_QueueType type) {
+  ftr_table_clear(&cleared, ftr_queue_names[0], sizeof ftr_queue_names);
   uint32_t queue = ftr_table_take(taken, &next, FTR_QUEUES);
   ftr_queue_rename(queue, "");
-  if (queue != 0U) {
+  if (queue != 0U && ftr_info.recovered == 0U) {
     ftr_queue_names[queue - 1U][TYPE] = (char)type;
   }
   return queue;
 }
 
 void ftr_queue_rename(uint32_t queue, const char *name) {
-  if (queue != 0U) {
+  if (queue != 0U && ftr_info.recovered == 0U) {
     ftr_table_name(ftr_queue_names[queue - 1U], name, TYPE);
   }
 }

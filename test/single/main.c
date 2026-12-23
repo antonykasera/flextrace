@@ -14,7 +14,9 @@ FTR_COUNTER(LEVEL, "level", "%", 0.1);
 
 int main(void) {
   static uint32_t buf[64];
-  ftr_init(buf, sizeof buf, 72000000U);
+  if (!ftr_recover(buf, sizeof buf, 72000000U)) {
+    ftr_init(buf, sizeof buf, 72000000U);
+  }
   ftr_tick();
   ftr_stop();
   ftr_start();

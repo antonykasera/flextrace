@@ -14,6 +14,7 @@
 #include "ftr_rtt.h"
 #include <string.h>
 
+#define RTT_ID "SEGGER RTT"
 #define EVENT_SIZE 8U
 #define EVENT_LOST ((FTR_KIND_MARK << 30) | (FTR_ID_CONTROL << 16))
 #define EVENT_START ((FTR_KIND_BEGIN << 30) | (FTR_ID_CONTROL << 16))
@@ -23,12 +24,22 @@
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 #endif
 
-FTR_PROBE_DATA FTR_Rtt ftr_rtt;
+FTR_KEPT_DATA FTR_Rtt ftr_rtt;
+/* The startup code must clear ftr_info, because its mask enables the writer. */
 FTR_PROBE_DATA FTR_Info ftr_info;
 
 #ifndef FTR_KEEP_LATEST
 static uint32_t lost;
 #endif
+
+static void set_info(uint32_t clock_hz, uint32_t mask, uint32_t recovered) {
+  ftr_info.format = FTR_FORMAT;
+  ftr_info.clock_hz = clock_hz;
+  ftr_info.mask = mask;
+  ftr_info.recovered = recovered;
+  ftr_barrier();
+  ftr_info.magic = FTR_INFO_MAGIC;
+}
 
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   FTR_ASSERT(buf != NULL);
@@ -46,13 +57,21 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
 #ifndef FTR_KEEP_LATEST
   lost = 0U;
 #endif
-  ftr_info.magic = FTR_INFO_MAGIC;
-  ftr_info.format = FTR_FORMAT;
-  ftr_info.clock_hz = clock_hz;
-  ftr_info.mask = (uint32_t)size - 1U;
+  set_info(clock_hz, (uint32_t)size - 1U, 0U);
   ftr_barrier();
-  memcpy(ftr_rtt.id, "SEGGER RTT", 10U);
+  memcpy(ftr_rtt.id, RTT_ID, sizeof RTT_ID);
   ftr_unlock(key);
+}
+
+bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz) {
+  uint32_t wr = ftr_rtt.up.wr;
+  uint32_t rd = ftr_rtt.up.rd;
+  if (memcmp(ftr_rtt.id, RTT_ID, sizeof RTT_ID) != 0 || ftr_rtt.up.buf != buf ||
+      ftr_rtt.up.size != size || wr >= size || rd >= size || wr == rd) {
+    return false;
+  }
+  set_info(clock_hz, 0U, 1U);
+  return true;
 }
 
 void ftr_tick(void) { ftr_clock_tick(); }
@@ -112,7 +131,7 @@ void ftr_stop(void) { ftr_info.mask = 0U; }
 
 void ftr_start(void) {
   uint32_t key = ftr_lock();
-  if (ftr_info.mask == 0U && ftr_rtt.up.size != 0U) {
+  if (ftr_info.mask == 0U && ftr_info.magic != 0U && ftr_info.recovered == 0U) {
     ftr_info.mask = ftr_rtt.up.size - 1U;
     ftr_write(EVENT_START);
   }

@@ -113,8 +113,9 @@ the oldest record. A debugger reads the buffer while the trace is stopped.
 
 ## Trace settings
 
-The global symbol `ftr_info` holds four little-endian 32-bit words. `ftr_init`
-writes them before the RTT control block becomes valid.
+The global symbol `ftr_info` holds five little-endian 32-bit words. `ftr_init`
+writes them before the RTT control block becomes valid. `ftr_recover` writes them
+if it returns true.
 
 | Word | Content |
 | --- | --- |
@@ -122,6 +123,7 @@ writes them before the RTT control block becomes valid.
 | 1 | Format version, 4, or 5 with `FTR_KEEP_LATEST`. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
 | 2 | Frequency of the timestamps in Hz |
 | 3 | Size of the buffer minus 1, or 0 while the trace is stopped. A debugger can write 0 to stop the trace. |
+| 4 | 1 if the events are from before the last reset, 0 otherwise |
 
 ## Task names
 

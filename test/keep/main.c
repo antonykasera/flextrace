@@ -1,15 +1,18 @@
 /**
  * @file main.c
- * @brief Tests for FTR_KEEP_LATEST
+ * @brief Tests for FTR_KEEP_LATEST and ftr_recover
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
  */
 
 #include "ftr.h"
+#include "ftr_queue.h"
 #include "ftr_rtt.h"
+#include "ftr_task.h"
 #include "test_assert.h"
 #include <stdlib.h>
+#include <string.h>
 
 unsigned tests_run = 0;
 unsigned tests_failed = 0;
@@ -80,10 +83,87 @@ static void test_stop(void) {
   ASSERT_EQ(held_event(2), event(0, 6, 0));
 }
 
+static bool reset_and_recover(void) {
+  memset(&ftr_info, 0, sizeof ftr_info);
+  return ftr_recover(ring, sizeof ring, 7U);
+}
+
+static void test_recover(void) {
+  ftr_init(ring, sizeof ring, 1U);
+  ASSERT_EQ(reset_and_recover(), false);
+  ftr_init(ring, sizeof ring, 1U);
+  for (uint32_t i = 1; i <= 5U; i++) {
+    ftr_mark(i);
+  }
+  ASSERT_EQ(reset_and_recover(), true);
+  ASSERT_EQ(memcmp(&ftr_info.magic, "FTRI", 4), 0);
+  ASSERT_EQ(ftr_info.format, 5);
+  ASSERT_EQ(ftr_info.clock_hz, 7);
+  ASSERT_EQ(ftr_info.recovered, 1);
+  ftr_mark(6);
+  ftr_start();
+  ftr_mark(7);
+  ASSERT_EQ(held_event(0), event(0, 3, 0));
+  ASSERT_EQ(held_event(2), event(0, 5, 0));
+  ASSERT_EQ(reset_and_recover(), true);
+  ftr_init(ring, sizeof ring, 1U);
+  ASSERT_EQ(ftr_info.recovered, 0);
+  ftr_mark(8);
+  ASSERT_EQ(held_event(0), event(0, 8, 0));
+}
+
+static void test_recover_rejects(void) {
+  static uint32_t other[8];
+  ftr_init(ring, sizeof ring, 1U);
+  ftr_mark(1);
+  const FTR_Rtt good = ftr_rtt;
+  ASSERT_EQ(ftr_recover(other, sizeof ring, 1U), false);
+  ASSERT_EQ(ftr_recover(ring, sizeof ring / 2U, 1U), false);
+  ftr_rtt.up.wr = 32U;
+  ASSERT_EQ(reset_and_recover(), false);
+  ftr_rtt = good;
+  ftr_rtt.up.rd = 32U;
+  ASSERT_EQ(reset_and_recover(), false);
+  ftr_rtt = good;
+  ftr_rtt.id[9] = 'X';
+  ASSERT_EQ(reset_and_recover(), false);
+  ASSERT_EQ(ftr_info.magic, 0);
+  ftr_start();
+  ASSERT_EQ(ftr_info.mask, 0);
+  ftr_rtt = good;
+  ASSERT_EQ(reset_and_recover(), true);
+}
+
+static void test_names(void) {
+  memset(ftr_task_names, 'x', 16U * FTR_TASK_NAME);
+  memset(ftr_queue_names, 'x', 16U * FTR_QUEUE_NAME);
+  ftr_info.recovered = 1U;
+  ASSERT_EQ(ftr_task_create("late"), 1);
+  ASSERT_EQ(ftr_queue_create(FTR_MUTEX), 1);
+  ftr_queue_rename(1U, "late");
+  ASSERT_EQ(ftr_task_names[0][0], 'x');
+  ASSERT_EQ(ftr_queue_names[0][0], 'x');
+  ASSERT_EQ(ftr_queue_names[0][15], 'x');
+  ftr_info.recovered = 0U;
+  ASSERT_EQ(ftr_task_create("a"), 2);
+  ASSERT_EQ(ftr_task_create("b"), 3);
+  ASSERT_EQ(ftr_queue_create(FTR_MUTEX), 2);
+  ASSERT_EQ(ftr_queue_create(FTR_QUEUE), 3);
+  ASSERT_EQ(ftr_task_names[0][0], 0);
+  ASSERT_EQ(ftr_task_names[1][0], 'a');
+  ASSERT_EQ(ftr_task_names[15][15], 0);
+  ASSERT_EQ(ftr_queue_names[0][15], 0);
+  ASSERT_EQ(ftr_queue_names[1][15], FTR_MUTEX);
+  ASSERT_EQ(ftr_queue_names[15][0], 0);
+}
+
 int main(void) {
   TEST_RUN(test_latest_events);
   TEST_RUN(test_value32);
   TEST_RUN(test_stop);
+  TEST_RUN(test_recover);
+  TEST_RUN(test_recover_rejects);
+  TEST_RUN(test_names);
   printf("\n%u tests, %u failed, %u checks failed\n", tests_run, tests_failed,
          checks_failed);
   return tests_failed == 0U ? 0 : 1;
