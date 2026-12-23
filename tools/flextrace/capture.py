@@ -1,5 +1,5 @@
 # @file capture.py
-# @brief The .ftr capture file: a JSON line, then the records with arrival times
+# @brief Reads and writes .ftr capture files
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
@@ -15,15 +15,15 @@ from .names import Event
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
 FORMAT = 1
-CHUNK = struct.Struct("<QI")  # nanoseconds since the start, bytes that follow
-BUFFERED = 2**64 - 1  # in place of the time, for records older than the recording
+CHUNK = struct.Struct("<QI")  # arrival time in nanoseconds, number of bytes
+BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
 RECORD = 8
-MAX_LATENCY = 0.05  # seconds from the target's buffer to the host
+MAX_LATENCY = 0.05  # seconds that a record may take to reach the host
 
 
 class Capture:
-    """Chunks of whole records with their arrival times, and the settings of the trace."""
+    """The records of a trace, in chunks with their arrival times."""
 
     def __init__(self, chunks, clock, events=None, info=None, damage=0):
         self.chunks = chunks  # [(nanoseconds or None, bytes)]
@@ -51,7 +51,7 @@ class Capture:
 
     def clock_mismatch(self):
         """Return (trace seconds, host seconds) if they differ by more than 1%, or None."""
-        # the last record of a chunk is the closest to the arrival time
+        # keep the last record of a chunk, which is the closest to the arrival time
         ends = {ns: ticks for ns, ticks, *_ in self.records() if ns is not None}
         if len(ends) < 2:
             return None
@@ -60,7 +60,7 @@ class Capture:
 
         def delay(ns):
             return ns * self.clock / 1e9 - ends[ns]
-        # a full buffer delays the first chunks, so compare the quickest one of each half
+        # A full buffer delays the first chunks. Compare the quickest chunks of the two halves.
         middle = (first + last) / 2
         a = min((ns for ns in ends if ns <= middle), key=delay)
         b = min((ns for ns in ends if ns > middle), key=delay)
@@ -72,8 +72,6 @@ class Capture:
 
 
 class Writer:
-    """Writes a capture file while the trace arrives."""
-
     def __init__(self, path, clock, events, info):
         header = {"type": TYPE, "format": FORMAT, "flextrace": __version__, "clock_hz": clock,
                   **info, "events": [{"id": i, **e._asdict()} for i, e in sorted(events.items())]}
@@ -88,7 +86,7 @@ class Writer:
 
 
 def read(path, clock=None):
-    """Read a capture file, or the raw bytes of an RTT buffer with their clock."""
+    """Read a capture file, or raw bytes of the RTT buffer. Raw bytes need the clock."""
     with open(path, "rb") as f:
         data = f.read()
     if not data.startswith(START):

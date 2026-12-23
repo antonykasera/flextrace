@@ -12,7 +12,7 @@ import time
 from .errors import ToolError
 
 HOST = "127.0.0.1"
-END = b"\x1a"  # ends the commands and replies of the Tcl port
+END = b"\x1a"  # terminates commands and replies on the Tcl port
 
 PROBES = {
     "stlink": ("interface/stlink-dap.cfg", "dapdirect_swd"),
@@ -20,7 +20,7 @@ PROBES = {
     "jlink": ("interface/jlink.cfg", "swd"),
 }
 
-# no chip file: OpenOCD finds the access port, and the target keeps running
+# a generic target, which needs no config file for the chip
 TARGET = ["swd newdap chip cpu -expected-id 0",
           "dap create chip.dap -chain-position chip.cpu",
           "target create chip.cpu cortex_m -dap chip.dap"]
@@ -29,7 +29,7 @@ IN_USE = ("Another program uses the debug probe. Close it. If it is OpenOCD, its
           "passed with --server.")
 NO_TARGET = "The debug probe found no target. Check the wiring and the power."
 
-# lines of OpenOCD's log, in the order they are looked for
+# text in OpenOCD's log and the message for it, checked in this order
 FAILURES = {
     "LIBUSB_ERROR_ACCESS": "The debug probe could not be opened, because the user has no access "
                            "to the USB device. Install the udev rules that come with OpenOCD.",
@@ -42,7 +42,7 @@ FAILURES = {
 
 
 class OpenOcd:
-    """A connection to an OpenOCD server, which this class may have started."""
+    """A connection to OpenOCD. close() also stops the server if process is given."""
 
     def __init__(self, host, port, process=None):
         self.process = process
@@ -51,7 +51,7 @@ class OpenOcd:
         self.sock.settimeout(20)
 
     def run(self, command):
-        """Run a Tcl command and return its result, or raise ToolError."""
+        """Run a Tcl command and return its result."""
         reply = self._send(f'format "%d %s" [catch {{{command}}} m] $m')
         status, _, text = reply.partition(" ")
         if status != "0":
@@ -73,7 +73,6 @@ class OpenOcd:
         return reply[:-1].decode(errors="replace")
 
     def words(self, address, count):
-        """Read 32-bit words from the target."""
         try:
             return [int(w, 0) for w in self.run(f"read_memory {address:#x} 32 {count}").split()]
         except ToolError:
@@ -106,7 +105,7 @@ def free_port():
 
 
 def join(address):
-    """Connect to a server that is already running, given as HOST:PORT."""
+    """Connect to a running server at HOST:PORT."""
     host, _, port = address.rpartition(":")
     try:
         return OpenOcd(host or HOST, int(port))
@@ -116,7 +115,7 @@ def join(address):
 
 
 def start(program="openocd", probe=None, speed=4000, configs=()):
-    """Start a server for the target connected to the probe."""
+    """Start OpenOCD. Without a probe name, try the known probes in turn."""
     if configs:
         return launch(program, [a for c in configs for a in ("-f", c)])
     for name in [probe] if probe else PROBES:
@@ -128,7 +127,7 @@ def start(program="openocd", probe=None, speed=4000, configs=()):
             for text, message in FAILURES.items():
                 if text in e.log:
                     raise ToolError(message) from None
-            if "Error:" not in e.log:  # an ST-Link that is in use gives no message
+            if "Error:" not in e.log:  # an ST-Link that is in use logs no error
                 raise ToolError(IN_USE) from None
     raise ToolError("No debug probe was found. Connect an ST-Link, a CMSIS-DAP probe or a J-Link.")
 
@@ -146,7 +145,7 @@ def launch(program, args):
                "-c", f"tcl_port {port}"]
     with tempfile.TemporaryFile() as log:
         try:
-            # a session of its own keeps Ctrl-C away from the server
+            # Ctrl-C would also stop OpenOCD in the same session
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                        start_new_session=True)
         except FileNotFoundError:

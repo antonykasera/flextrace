@@ -21,7 +21,7 @@ ID_CONTROL = 0x3FFF
 
 
 class Target:
-    """The flextrace symbols of a program and the memory behind them."""
+    """A running program, read at the addresses in its ELF file."""
 
     def __init__(self, elf, server):
         self.elf, self.server = elf, server
@@ -32,7 +32,7 @@ class Target:
         return "Cortex-" + CORES[part] if part in CORES else f"unknown, part {part:#05x}"
 
     def check_program(self):
-        """Compare samples of the program's code with the target's memory."""
+        """Compare parts of the code in the ELF file with the target's memory."""
         address, code = self.elf.code()
         for at in range(0, len(code) - 63, max(64, len(code) // 16 & ~3)):
             if self.server.words(address + at, 16) != list(struct.unpack_from("<16I", code, at)):
@@ -41,13 +41,13 @@ class Target:
 
     def reset(self):
         self.server.run("reset halt")
-        # the values from the last run stay in RAM until the startup code clears them
+        # RAM keeps the values of the last run until the startup code clears it
         self.server.run(f"write_memory {self.info:#x} 32 0")
         self.server.run(f"write_memory {self.rtt:#x} 32 0")
         self.server.run("resume")
 
     def wait_for_init(self, seconds=2):
-        """Return the timestamp frequency once ftr_init has run."""
+        """Wait for ftr_init and return the frequency of the timestamps."""
         deadline = time.monotonic() + seconds
         while True:
             magic, version, clock = self.server.words(self.info, 3)
@@ -66,13 +66,13 @@ class Target:
         return clock
 
     def pending(self):
-        """Return (bytes in the buffer, offset of the read position in a record)."""
+        """Return the bytes in the buffer and the offset of the read position in a record."""
         size, wr, rd = self.server.words(self.rtt + 32, 3)
         return (wr - rd) % size if size else 0, rd % capture.RECORD
 
 
 class Stream:
-    """The trace as chunks of whole records with their arrival times."""
+    """The trace from OpenOCD's RTT server, split into whole records."""
 
     def __init__(self, target):
         server = target.server
@@ -91,7 +91,7 @@ class Stream:
         self.start = time.monotonic_ns()
 
     def read(self):
-        """Return [(nanoseconds or None, bytes)] for the data that arrived."""
+        """Return the data that arrived, as [(nanoseconds or None, bytes)]."""
         try:
             data = self.sock.recv(1 << 16)
         except socket.timeout:
@@ -134,7 +134,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
 
     stream = Stream(target)
     count = lost = 0
-    live = False  # events lost before the first live one were lost before the recording
+    live = False  # true after the first event recorded since the start
     writer = None
     begin = time.monotonic()
     try:
@@ -169,7 +169,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
 
 
 def find_event(text, events):
-    """Return the ID of an event given by name or by number."""
+    """Return the ID of an event given by name or number."""
     for ident, event in events.items():
         if event.name == text:
             return ident

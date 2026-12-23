@@ -11,7 +11,7 @@ import webbrowser
 from .errors import ToolError
 
 PAGE = "https://ui.perfetto.dev"
-PORT = 9001  # the port that the page's security policy allows on the local host
+PORT = 9001  # the local port that Perfetto's security policy allows
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -39,7 +39,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def show(trace):
-    """Serve the trace on the local host until the page has loaded it."""
+    """Open Perfetto and serve the trace until the page has loaded it."""
     try:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:

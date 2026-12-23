@@ -1,5 +1,5 @@
 # @file names.py
-# @brief Event names, from the ELF file or from a text file
+# @brief Reads event names from an ELF file or a text file
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
@@ -20,7 +20,7 @@ class Event(NamedTuple):
 
 
 def from_elf(elf):
-    """Return {id: Event} from the FTR_NAME and FTR_COUNTER lines of a program."""
+    """Return {id: Event} from the FTR_NAME and FTR_COUNTER macros in a program."""
     data, events, at = elf.section(SECTION), {}, 0
     try:
         while at < len(data):

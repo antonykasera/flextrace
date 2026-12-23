@@ -1,9 +1,9 @@
 # @file errors.py
-# @brief Errors shown to the user without a traceback
+# @brief Errors printed without a traceback
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
 
 class ToolError(Exception):
-    """The message says what happened and what to do about it."""
+    """An error whose message tells the user what to do."""

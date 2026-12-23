@@ -1,5 +1,5 @@
 # @file chrome.py
-# @brief Chrome trace JSON from trace records
+# @brief Converts a capture to the Chrome trace format
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
@@ -11,7 +11,7 @@ ID_CONTROL = 0x3FFF
 
 
 def convert(capture):
-    """Return the capture as a Chrome trace, with one track per event ID."""
+    """Return the Chrome trace of a capture, with one track per event ID."""
     out = [{"ph": "M", "name": "process_name", "pid": 0, "args": {"name": "firmware"}}]
     tracks, depth = set(), {}
     last_us = 0.0
@@ -54,7 +54,7 @@ def convert(capture):
         elif kind == VALUE:
             signed = value - 0x10000 if value & 0x8000 else value
             _, unit, scale = event(ident)
-            # Perfetto shows the key after the name of the counter
+            # Perfetto appends the key to the name of the counter
             emit("C", ident, us, args={unit or "value": signed * scale})
         else:
             emit("i", ident, us, s="t")

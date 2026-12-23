@@ -1,5 +1,5 @@
 # @file elf.py
-# @brief Sections and symbols of an ELF file
+# @brief Reads the sections and symbols of an ELF file
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
@@ -14,8 +14,6 @@ SHN_LORESERVE = 0xFF00
 
 
 class Elf:
-    """The parts of a little-endian ELF file that the tool needs."""
-
     def __init__(self, path):
         self.path = path
         with open(path, "rb") as f:
@@ -60,7 +58,7 @@ class Elf:
                     name, info, _, index, value, size = struct.unpack_from("<IBBHQQ", self.data, at)
                 else:
                     name, value, size, info, _, index = struct.unpack_from("<IIIBBH", self.data, at)
-                if name and info >> 4 and 0 < index < SHN_LORESERVE:  # defined, and not local
+                if name and info >> 4 and 0 < index < SHN_LORESERVE:  # global or weak, and defined
                     symbols[self._string(strings + name)] = value, size
         return symbols
 
@@ -71,14 +69,14 @@ class Elf:
         return self.data[at:end].decode()
 
     def section(self, name):
-        """Return the bytes of a section, or b"" without one."""
+        """Return the contents of a section, or b"" if it is missing."""
         for s in self.sections:
             if s["name"] == name and s["type"] != SHT_NOBITS:
                 return self.data[s["offset"]: s["offset"] + s["size"]]
         return b""
 
     def code(self):
-        """Return the address and the bytes of the largest section with code."""
+        """Return the address and contents of the largest code section."""
         found = [(s["size"], s["addr"], s["offset"]) for s in self.sections
                  if s["flags"] & SHF_ALLOC and s["flags"] & SHF_EXECINSTR
                  and s["type"] != SHT_NOBITS]

@@ -34,7 +34,6 @@ def positive(text):
 
 
 def load(args):
-    """Read the capture named on the command line, with the names passed beside it."""
     cap = capture.read(args.capture, args.clock)
     if cap.damage:
         warn(f"{args.capture} ends in the middle of a record. "
