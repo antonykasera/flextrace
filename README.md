@@ -136,9 +136,9 @@ load [%]    999    0  24.98   50
 `Busy` is the CPU load if all the work runs in spans and the idle loop is outside
 them. When events are lost, the gap is left out of the shares and the times.
 
-The shares assume that spans nest. The tasks of [FreeRTOS](#freertos) are
-recorded, and spans are followed per task. With another RTOS, a task switch
-inside a span makes the shares wrong.
+The shares assume that spans nest. The tasks of [FreeRTOS](#freertos) and the
+threads of [Zephyr](#zephyr) are recorded, and spans are followed per task. With
+another RTOS, a task switch inside a span makes the shares wrong.
 
 With `--json`, the report is printed as JSON for scripts.
 
@@ -352,6 +352,63 @@ handler in a file that does not include `FreeRTOS.h`:
 #define SysTick_Handler xPortSysTickHandler
 ```
 
+## Zephyr
+
+The repository is a Zephyr module. It records which thread runs, which threads
+are ready and the time spent in interrupts. Add its directory to
+`ZEPHYR_EXTRA_MODULES` in the `CMakeLists.txt` of the application:
+
+```cmake
+list(APPEND ZEPHYR_EXTRA_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/lib/flextrace)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+```
+
+Then enable it in `prj.conf`:
+
+```
+CONFIG_TRACING=y
+CONFIG_TRACING_USER=y
+CONFIG_FLEXTRACE=y
+```
+
+The trace starts during the initialization of the kernel, and the application
+does not call `ftr_init`. Threads have a track in Perfetto and a row in the
+report, as described for [FreeRTOS](#freertos). The names come from
+`K_THREAD_DEFINE` or `k_thread_name_set` and are cut after 15 characters.
+
+```sh
+west build -b <board> lib/flextrace/examples/zephyr
+west flash
+flextrace record build/zephyr/zephyr.elf -t 2 --open
+```
+
+| Option | Effect |
+| --- | --- |
+| `CONFIG_FLEXTRACE_BUFFER_SIZE` | Size of the event buffer, 4096 bytes by default |
+| `CONFIG_FLEXTRACE_THREADS` | Records threads and interrupts, on by default with `CONFIG_TRACING_USER` |
+| `CONFIG_FLEXTRACE_MAX_THREADS` | Number of threads with a name, 16 by default |
+| `CONFIG_FLEXTRACE_KERNEL_TIME` | Takes timestamps from `k_cycle_get_32`, on by default for cores without a DWT counter |
+| `CONFIG_FLEXTRACE_CLOCK_HZ` | Frequency of the timestamps. It has to be set if the system timer is not SysTick. |
+| `CONFIG_FLEXTRACE_ASSERT` | Checks the arguments of the trace calls, on by default |
+
+The module defines the callbacks of `CONFIG_TRACING_USER` for threads and
+interrupts, and the application must not define them. Kernels with `CONFIG_SMP`
+or `CONFIG_USE_SWITCH` are not supported. Interrupts that share a handler
+function are shown by number.
+
+On STM32, the module selects `CONFIG_STM32_ENABLE_DEBUG_SLEEP_STOP`, which keeps
+the core readable while the idle thread sleeps. The current in sleep modes is
+then higher.
+
+The module has been tested with Zephyr v4.5.0 on an STM32F103, and in QEMU for
+the Cortex-M3 and M33.
+
+On a clone of the STM32F103 at 72 MHz with six threads, a context switch takes
+about 270 cycles more than without tracing. A further thread adds up to 9
+cycles. Tracing takes 1.5 KB of flash, and 1.5 KB of RAM in addition to the
+buffer. The figures include the callbacks of the kernel, and Zephyr was built
+with its default optimization for size.
+
 ## Performance
 
 The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
@@ -422,7 +479,11 @@ without the rest of flextrace. The trace calls then compile to no code.
 make               # host tests, command tests, Arm builds, lint
 make docs-check    # Doxygen, output in build/doxygen/html
 make cmake-check   # a CMake project that links the library
+make zephyr-check  # the Zephyr module in QEMU
 ```
+
+`make zephyr-check` needs `qemu-system-arm`, uv, CMake and Ninja. It downloads
+Zephyr to `build/zephyr` on the first run.
 
 `make help` lists the other targets. Changes are listed in
 [CHANGELOG.md](CHANGELOG.md).
