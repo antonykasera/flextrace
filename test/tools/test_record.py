@@ -144,6 +144,48 @@ class Record(unittest.TestCase):
         self.assertEqual((process.returncode, err), (0, ""))
         self.assertEqual(len(self.times()[0]), 1)
 
+    def test_latest_events(self):
+        def word(text):
+            return struct.unpack("<8I", bytes.fromhex(text))
+        ring = 0x20000000
+        old = event(1, 0x3FFF, 3, 1) + event(1, 5, 3) + event(2, 0x3FFF, 1) + event(3, 7)
+        turned = old[16 * 2:] + old[:16 * 2]
+        memory = VALID | {INFO + 4: 5, INFO + 12: 0, RTT + 28: ring, RTT + 32: 32, RTT + 36: 16,
+                          RTT + 40: 24} | {ring + 4 * i: w for i, w in enumerate(word(turned))}
+        code, out, err = self.run_tool(memory=memory, commands=self.output + ".log")
+        self.assertEqual((code, err), (0, ""))
+        with open(self.output + ".log", encoding="utf-8") as f:
+            self.assertNotIn("write_memory", f.read())
+        self.assertIn("Waiting for ftr_stop. Press Ctrl-C to stop.\n", out)
+        self.assertIn("t.ftr, 1 events.\n", out)
+        self.assertEqual([ident for *_, ident, _ in capture.read(self.output).records()],
+                         [0x3FFF, 7])
+
+    def test_latest_events_of_a_running_trace(self):
+        ring = 0x20000000
+        memory = VALID | {INFO + 4: 5, INFO + 12: 31, RTT + 28: ring, RTT + 32: 32, RTT + 36: 8,
+                          ring: 1, ring + 4: 6 << 16}
+        for stop in ("-t", "0.2"), ("Ctrl-C",):
+            open(self.output + ".log", "w").close()
+            process = self.start(*(stop if stop[0] == "-t" else ()), memory=memory,
+                                 commands=self.output + ".log")
+            process.stdout.readline()
+            if stop[0] == "Ctrl-C":
+                time.sleep(0.5)
+                process.send_signal(signal.SIGINT)
+            _, err = process.communicate(timeout=20)
+            self.assertEqual((process.returncode, err), (0, ""))
+            self.assertEqual([i for *_, i, _ in capture.read(self.output).records()], [6])
+            with open(self.output + ".log", encoding="utf-8") as f:
+                writes = [line.split()[1:] for line in f if line.startswith("write_memory")]
+            self.assertEqual(writes, [[hex(INFO + 12), "32", "0"], [hex(RTT + 40), "32", "8"],
+                                      [hex(INFO + 12), "32", "31"]])
+
+    def test_latest_events_messages(self):
+        memory = VALID | {INFO + 4: 5}
+        self.assertIn("Call ftr_stop", self.error("--until", "tick", memory=memory))
+        self.assertIn("No events arrived", self.error(memory=memory))
+
     def test_reset(self):
         code, _, err = self.run_tool("--reset", "-t", "0.3", memory=VALID | {INFO + 8: 1},
                                      after_reset=VALID, stream=[event(1, 1)])

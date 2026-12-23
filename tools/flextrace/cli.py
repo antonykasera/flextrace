@@ -88,7 +88,8 @@ def cmd_record(args):
                                              until, args.reset)
     finally:
         server.close()
-    print(f"Wrote {args.output}, {count} events in {seconds:.1f} s.")
+    print(f"Wrote {args.output}, {count} events"
+          + (f" in {seconds:.1f} s." if seconds is not None else "."))
     if lost:
         warn(f"{lost} events were lost because the buffer was full. "
              "Enlarge the buffer or record fewer events.")

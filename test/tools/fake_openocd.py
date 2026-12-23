@@ -29,6 +29,9 @@ rtt = None
 def run(command):
     global rtt
     print(command, flush=True)
+    if "commands" in FAKE:
+        with open(FAKE["commands"], "a", encoding="utf-8") as f:
+            f.write(command + "\n")
     words = command.split()
     if words[:2] == ["info", "commands"]:
         return "" if "version" in FAKE else words[2]

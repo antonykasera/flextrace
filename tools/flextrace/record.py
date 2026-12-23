@@ -6,6 +6,7 @@
 
 import datetime
 import os
+import signal
 import socket
 import struct
 import time
@@ -14,12 +15,16 @@ from . import capture, names, openocd
 from .errors import ToolError
 
 MAGIC = 0x49525446  # "FTRI"
+KEEP_LATEST = 5  # format of firmware built with FTR_KEEP_LATEST
 ENTRY = 16  # bytes per entry in ftr_task_names and ftr_queue_names
 QUEUE_TYPES = {1: "queue", 2: "semaphore", 3: "mutex"}
 HEADER_ROOM = 180  # bytes that an entry can take in the header of a capture
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
+
+NO_EVENTS = ("No events arrived. Check that the firmware reaches its ftr_begin, ftr_mark or "
+             "ftr_value calls.")
 
 
 def text(entry):
@@ -53,7 +58,7 @@ class Target:
         self.server.run("resume")
 
     def wait_for_init(self, seconds=2):
-        """Wait for ftr_init and return the frequency of the timestamps."""
+        """Wait for ftr_init and return the format and the frequency of the timestamps."""
         deadline = time.monotonic() + seconds
         while True:
             magic, version, clock = self.server.words(self.info, 3)
@@ -63,13 +68,13 @@ class Target:
                 raise ToolError("The firmware has not called ftr_init. Call it before the first "
                                 "event, or record from the reset with --reset.")
             time.sleep(0.02)
-        if version > capture.FORMAT:
+        if version > KEEP_LATEST:
             raise ToolError(f"The firmware uses trace format {version}, and this version of "
-                            f"flextrace reads formats up to {capture.FORMAT}. Update flextrace.")
+                            f"flextrace reads formats up to {KEEP_LATEST}. Update flextrace.")
         if clock == 0:
             raise ToolError("The clock_hz argument of ftr_init is 0. Pass the frequency of the "
                             "timestamps.")
-        return clock
+        return version, clock
 
     def slots(self):
         """Return the number of tasks and queues that can have a name."""
@@ -109,6 +114,33 @@ class Target:
         if capture.is_upper(self.server.words(buf + previous + 4, 1)[0]):
             skip += capture.RECORD
         return (wr - rd) % size, skip
+
+    def wait_for_stop(self, seconds):
+        """Wait until the trace is stopped, the time has passed or Ctrl-C is pressed."""
+        # Ctrl-C must not interrupt a command on the Tcl port
+        pressed = []
+        previous = signal.signal(signal.SIGINT, lambda *_: pressed.append(True))
+        try:
+            begin = time.monotonic()
+            while (self.server.words(self.info + 12, 1)[0] and not pressed
+                   and (seconds is None or time.monotonic() - begin < seconds)):
+                time.sleep(0.05)
+        finally:
+            signal.signal(signal.SIGINT, previous)
+
+    def latest(self):
+        """Return the records in the buffer. A running trace is stopped, read and emptied."""
+        mask, = self.server.words(self.info + 12, 1)
+        if mask:
+            self.server.run(f"write_memory {self.info + 12:#x} 32 0")
+            time.sleep(0.01)  # the firmware may be writing an event
+        _, skip = self.pending()
+        buf, size, wr, rd = self.server.words(self.rtt + 28, 4)
+        data = struct.pack(f"<{size // 4}I", *self.server.words(buf, size // 4))
+        if mask:
+            self.server.run(f"write_memory {self.rtt + 40:#x} 32 {wr}")
+            self.server.run(f"write_memory {self.info + 12:#x} 32 {mask}")
+        return (data[rd:] + data[:wr] if wr < rd else data[rd:wr])[skip:]
 
 
 class Stream:
@@ -160,17 +192,36 @@ class Stream:
 
 
 def record(elf, server, output, events, seconds=None, until=None, reset=False):
-    """Write a capture file and return (events, lost, seconds)."""
+    """Write a capture file and return (events, lost, seconds).
+
+    The seconds are None if the firmware keeps the latest events.
+    """
     server.check_version()
     target = Target(elf, server)
     target.check_program()
     if reset:
         target.reset()
-    clock = target.wait_for_init()
+    version, clock = target.wait_for_init()
+    keep = version == KEEP_LATEST
+    if keep and until is not None:
+        raise ToolError("--until cannot be used with FTR_KEEP_LATEST. Call ftr_stop in the "
+                        "firmware after the event.")
     info = {"program": os.path.basename(elf.path), "core": target.core(),
             "recorded": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
     print(f"Recording {info['program']} on a {info['core']}, timestamps at {clock / 1e6:g} MHz."
+          + (" Waiting for ftr_stop." if keep else "")
           + ("" if seconds else " Press Ctrl-C to stop."), flush=True)
+
+    if keep:
+        target.wait_for_stop(seconds)
+        data = target.latest()
+        if not data:
+            raise ToolError(NO_EVENTS)
+        writer = capture.Writer(output, clock, {**events, **target.names()}, info)
+        writer.chunk(None, data)
+        writer.close()
+        return sum(1 for _, _, _, ident, _ in capture.read(output).records()
+                   if ident != capture.ID_CONTROL), 0, None
 
     events = {**events, **target.names()}
     stream = Stream(target)
@@ -210,6 +261,5 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
             writer.close()
         stream.close()
     if not count:
-        raise ToolError("No events arrived. Check that the firmware reaches its ftr_begin, "
-                        "ftr_mark or ftr_value calls.")
+        raise ToolError(NO_EVENTS)
     return count, lost, time.monotonic() - begin
