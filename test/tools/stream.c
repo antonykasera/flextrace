@@ -16,7 +16,7 @@ uint32_t ftr_time(void) { return clock_now += 72U; }
 
 int main(void) {
   static uint32_t buf[16]; /* 7 events */
-  ftr_init(buf, sizeof buf);
+  ftr_init(buf, sizeof buf, 72000000U);
   ftr_begin(1);
   ftr_value(2, -300);
   ftr_end(1);

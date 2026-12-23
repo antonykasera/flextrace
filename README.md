@@ -25,7 +25,7 @@ void SysTick_Handler(void) {
 
 int main(void) {
   SysTick_Config(SystemCoreClock / 1000); /* 1 ms */
-  ftr_init(trace_buf, sizeof trace_buf);
+  ftr_init(trace_buf, sizeof trace_buf, SystemCoreClock);
   for (uint32_t t = 0;; t++) {
     while (ticks == t) {
     }
@@ -78,9 +78,12 @@ them.
 | `ftr_mark(id)` | A point in time | An instant |
 | `ftr_value(id, value)` | An `int16_t` sample | A counter |
 
-`ftr_init(buf, size)` starts the trace. IDs run from 0 to `FTR_ID_MAX`
-(15615). The functions can be called from thread mode and from interrupts,
-except NMI and HardFault. They mask interrupts while they write an event.
+`ftr_init(buf, size, clock_hz)` starts the trace. `clock_hz` is the frequency of
+the timestamps, which is the CPU clock with the DWT counter. IDs run from 0 to
+`FTR_ID_MAX` (15615).
+
+The functions can be called from thread mode and from interrupts, except NMI
+and HardFault. They mask interrupts while they write an event.
 
 When the buffer is full, new events are dropped. The next event that fits is
 preceded by a record of how many were lost, and the script marks the gap on the

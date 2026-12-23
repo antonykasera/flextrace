@@ -34,3 +34,14 @@ The records are in RTT up-buffer 0, named `flextrace`. The control block is
 the global symbol `ftr_rtt`. The firmware moves the write offset after a whole
 record is in RAM, and a debugger can read a record in parts. One byte of the
 buffer stays free, as RTT requires. The buffer holds `size / 8 - 1` records.
+
+## Trace settings
+
+The global symbol `ftr_info` holds three little-endian 32-bit words. `ftr_init`
+writes them before the RTT control block becomes valid.
+
+| Word | Content |
+| --- | --- |
+| 0 | `FTRI` in ASCII |
+| 1 | Format version, 1 |
+| 2 | Frequency of the timestamps in Hz |

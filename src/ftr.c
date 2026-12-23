@@ -21,14 +21,17 @@
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 #endif
 
-FTR_Rtt ftr_rtt;
+/* the probe reads these; without used, -flto removes ftr_info */
+__attribute__((used)) FTR_Rtt ftr_rtt;
+__attribute__((used)) FTR_Info ftr_info;
 
 static uint32_t mask; /* size - 1; 0 before ftr_init, which leaves no room */
 static uint32_t lost;
 
-void ftr_init(uint32_t *buf, size_t size) {
+void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   FTR_ASSERT(buf != NULL);
   FTR_ASSERT(size >= 32U && size <= (1UL << 30) && (size & (size - 1U)) == 0U);
+  FTR_ASSERT(clock_hz != 0U);
   uint32_t key = ftr_lock();
   ftr_clock_start();
   /* a debugger ignores the block while the ID is missing */
@@ -40,6 +43,9 @@ void ftr_init(uint32_t *buf, size_t size) {
   ftr_rtt.up.size = (uint32_t)size;
   mask = (uint32_t)size - 1U;
   lost = 0U;
+  ftr_info.magic = FTR_INFO_MAGIC;
+  ftr_info.format = FTR_FORMAT;
+  ftr_info.clock_hz = clock_hz;
   ftr_barrier();
   memcpy(ftr_rtt.id, "SEGGER RTT", 10U);
   ftr_unlock(key);

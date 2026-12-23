@@ -70,10 +70,13 @@ extern "C" {
  * without resetting it. On a core with a data cache, buf and the library's
  * .bss must be in non-cacheable memory, since a debugger reads past the cache.
  *
- * @param buf  storage; must stay valid while tracing
- * @param size bytes, a power of two from 32 to 2^30; holds size / 8 - 1 events
+ * @param buf      storage; must stay valid while tracing
+ * @param size     bytes, a power of two from 32 to 2^30; holds size / 8 - 1
+ *                 events
+ * @param clock_hz frequency of the timestamps, above 0; the CPU clock with the
+ *                 DWT counter
  */
-void ftr_init(uint32_t *buf, size_t size);
+void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
 
 /** @cond */
 void ftr_write(uint32_t event);
@@ -89,9 +92,10 @@ uint32_t ftr_time(void);
 
 #else
 
-FTR_INLINE void ftr_init(uint32_t *buf, size_t size) {
+FTR_INLINE void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   (void)buf;
   (void)size;
+  (void)clock_hz;
 }
 
 FTR_INLINE void ftr_write(uint32_t event) { (void)event; }

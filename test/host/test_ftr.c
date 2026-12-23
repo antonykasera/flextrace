@@ -11,6 +11,8 @@
 #include "test_assert.h"
 #include <string.h>
 
+#define CLOCK 72000000U
+
 typedef struct {
   uint32_t time;
   uint32_t event;
@@ -39,10 +41,11 @@ void test_before_init(void) {
   ftr_mark(1);
   ASSERT_EQ(ftr_rtt.up.wr, 0);
   ASSERT_EQ(ftr_rtt.id[0], 0);
+  ASSERT_EQ(ftr_info.magic, 0);
 }
 
 void test_init(void) {
-  ftr_init(ring, sizeof ring);
+  ftr_init(ring, sizeof ring, CLOCK);
   ASSERT_EQ(memcmp(ftr_rtt.id, "SEGGER RTT\0\0\0\0\0", 16), 0);
   ASSERT_EQ(ftr_rtt.n_up, 1);
   ASSERT_EQ(ftr_rtt.n_down, 0);
@@ -50,12 +53,15 @@ void test_init(void) {
   ASSERT_EQ(ftr_rtt.up.size, 32);
   ASSERT_EQ(ftr_rtt.up.wr, 0);
   ASSERT_EQ(ftr_rtt.up.rd, 0);
+  ASSERT_EQ(memcmp(&ftr_info.magic, "FTRI", 4), 0);
+  ASSERT_EQ(ftr_info.format, 1);
+  ASSERT_EQ(ftr_info.clock_hz, CLOCK);
 }
 
 void test_events(void) {
   static uint32_t buf[64];
   Event e[8];
-  ftr_init(buf, sizeof buf);
+  ftr_init(buf, sizeof buf, CLOCK);
   clock_now = 100;
   ftr_begin(1);
   clock_now = 110;
@@ -77,7 +83,7 @@ void test_events(void) {
 
 void test_wrap(void) {
   Event e[4];
-  ftr_init(ring, sizeof ring);
+  ftr_init(ring, sizeof ring, CLOCK);
   for (uint32_t i = 0; i < 100U; i++) {
     clock_now = i;
     ftr_mark(i);
@@ -91,7 +97,7 @@ void test_wrap(void) {
 
 void test_lost(void) {
   Event e[4];
-  ftr_init(ring, sizeof ring);
+  ftr_init(ring, sizeof ring, CLOCK);
   for (uint32_t i = 0; i < 5U; i++) {
     clock_now = i;
     ftr_mark(i);
@@ -114,7 +120,7 @@ void test_lost(void) {
 
 void test_lost_saturates(void) {
   Event e[4];
-  ftr_init(ring, sizeof ring);
+  ftr_init(ring, sizeof ring, CLOCK);
   for (uint32_t i = 0; i < 3U + 70000U; i++) {
     ftr_mark(1);
   }
@@ -125,7 +131,7 @@ void test_lost_saturates(void) {
 }
 
 void test_partial_read(void) {
-  ftr_init(ring, sizeof ring);
+  ftr_init(ring, sizeof ring, CLOCK);
   ftr_mark(1);
   ftr_mark(2);
   ftr_mark(3);
@@ -137,8 +143,9 @@ void test_partial_read(void) {
 }
 
 void test_asserts(void) {
-  ASSERT_TRAPS(ftr_init(NULL, 32));
-  ASSERT_TRAPS(ftr_init(ring, 16));
-  ASSERT_TRAPS(ftr_init(ring, 48));
+  ASSERT_TRAPS(ftr_init(NULL, 32, CLOCK));
+  ASSERT_TRAPS(ftr_init(ring, 16, CLOCK));
+  ASSERT_TRAPS(ftr_init(ring, 48, CLOCK));
+  ASSERT_TRAPS(ftr_init(ring, sizeof ring, 0));
   ASSERT_TRAPS(ftr_mark(FTR_ID_MAX + 1U));
 }

@@ -1,6 +1,6 @@
 /**
  * @file ftr_rtt.h
- * @brief SEGGER RTT control block with one up-buffer
+ * @brief SEGGER RTT control block with one up-buffer, and the trace settings
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -28,6 +28,16 @@ typedef struct {
   FTR_RttBuffer up;
 } FTR_Rtt;
 
+#define FTR_INFO_MAGIC 0x49525446U /* "FTRI" */
+#define FTR_FORMAT 1U
+
+typedef struct {
+  uint32_t magic;
+  uint32_t format;
+  uint32_t clock_hz;
+} FTR_Info;
+
 extern FTR_Rtt ftr_rtt;
+extern FTR_Info ftr_info;
 
 #endif /* FTR_RTT_H */
