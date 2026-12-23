@@ -1,0 +1,19 @@
+# flextrace.mk: flextrace as a library.
+#
+#     include lib/flextrace/flextrace.mk
+#
+#     CFLAGS += $(FLEXTRACE_CFLAGS)
+#     SRCS   += $(FLEXTRACE_SRCS)
+
+ifndef FLEXTRACE_MK
+FLEXTRACE_MK := 1
+
+FLEXTRACE_ROOT := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+
+FLEXTRACE_VERSION := $(shell awk '/define FLEXTRACE_VERSION_(MAJOR|MINOR|PATCH) / \
+  { printf "%s%s", s, $$3 + 0; s = "." }' $(FLEXTRACE_ROOT)/include/ftr_version.h)
+
+FLEXTRACE_CFLAGS := -I$(FLEXTRACE_ROOT)/include
+FLEXTRACE_SRCS   := $(FLEXTRACE_ROOT)/src/ftr.c
+
+endif

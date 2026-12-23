@@ -1,0 +1,102 @@
+# flextrace: host tests, Arm cross-builds, lint and API docs.
+
+BUILD = build
+
+ARM_CC     = arm-none-eabi-gcc
+ARM_SIZE   = arm-none-eabi-size
+HOST_CC   ?= gcc
+HOST_CXX  ?= g++
+PYTHON    ?= python3
+
+include flextrace.mk
+LIB_SRCS = $(patsubst ./%,%,$(FLEXTRACE_SRCS))
+LIB_HDRS = $(wildcard include/*.h)
+
+STD  = -std=c11
+WARN = -Wall -Wextra -Wshadow -Wconversion -Wsign-conversion -Wdouble-promotion -Werror
+LINT = $(STD) $(WARN) -Wpedantic -fsyntax-only -Iinclude
+
+all: check
+
+check: host-test tool-test cross lint
+
+HOST_BUILD  = $(BUILD)/host-$(HOST_CC)
+HOST_CFLAGS = $(STD) $(WARN) -O2 -g -Iinclude -Isrc \
+              -fsanitize=address,undefined -fno-sanitize-recover=undefined
+TEST_SRCS   = $(wildcard test/host/*.c)
+TEST_HDRS   = $(wildcard test/host/*.h src/*.h) $(LIB_HDRS)
+
+$(HOST_BUILD)/test_runner: $(TEST_SRCS) $(LIB_SRCS) $(TEST_HDRS)
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_CFLAGS) -Itest/host -include test/host/test_trap.h \
+		$(TEST_SRCS) $(LIB_SRCS) -o $@
+
+$(HOST_BUILD)/stream: test/tools/stream.c $(LIB_SRCS) $(TEST_HDRS)
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_CFLAGS) test/tools/stream.c $(LIB_SRCS) -o $@
+
+host-test: $(HOST_BUILD)/test_runner
+	./$<
+
+tool-test: $(HOST_BUILD)/stream
+	FTR_STREAM=$(abspath $<) $(PYTHON) -B test/tools/test_decode.py
+
+CPUS       = m0plus m3 m4 m7 m33
+CPU_m0plus = -mcpu=cortex-m0plus -mfloat-abi=soft
+CPU_m3     = -mcpu=cortex-m3 -mfloat-abi=soft
+CPU_m4     = -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16
+CPU_m7     = -mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16
+CPU_m33    = -mcpu=cortex-m33 -mfloat-abi=hard -mfpu=fpv5-sp-d16
+CROSS_OBJS = $(foreach c,$(CPUS),$(LIB_SRCS:%.c=$(BUILD)/cross/$(c)/%.o))
+
+define CROSS_RULE
+$(BUILD)/cross/$(1)/%.o: %.c $(LIB_HDRS) $(wildcard src/*.h)
+	@mkdir -p $$(@D)
+	$(ARM_CC) $(CPU_$(1)) -mthumb $(STD) $(WARN) -O2 -g -Iinclude \
+		-ffunction-sections -fdata-sections -c $$< -o $$@
+endef
+$(foreach c,$(CPUS),$(eval $(call CROSS_RULE,$(c))))
+
+cross: $(CROSS_OBJS)
+
+size: $(CROSS_OBJS)
+	$(ARM_SIZE) $^
+
+lint:
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) $(LIB_SRCS)
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_DISABLE $(LIB_SRCS)
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_CUSTOM_TIME $(LIB_SRCS)
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_DISABLE_ASSERT $(LIB_SRCS)
+	@for h in $(LIB_HDRS); do \
+		echo "  header $$h"; \
+		printf '#include "%s"\ntypedef int lint_tu;\n' $$h | \
+			$(HOST_CC) $(LINT) -I. -x c - || exit 1; \
+		printf '#include "%s"\n' $$h | \
+			$(HOST_CXX) -std=c++11 $(WARN) -Wpedantic -fsyntax-only -I. -x c++ - || exit 1; \
+	done
+
+docs-check:
+	@mkdir -p $(BUILD)/doxygen
+	FLEXTRACE_VERSION=$(FLEXTRACE_VERSION) doxygen docs/Doxyfile
+	@echo "API docs: build/doxygen/html/index.html"
+
+cmake-check:
+	cmake -S test/cmake -B $(BUILD)/cmake
+	cmake --build $(BUILD)/cmake
+	./$(BUILD)/cmake/app
+
+help:
+	@echo "make [check]      host-test, tool-test, cross, lint"
+	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang for the other compiler)"
+	@echo "make tool-test    tests of tools/ftr_decode.py"
+	@echo "make cross        -Werror builds for Cortex-M0+, M3, M4, M7 and M33"
+	@echo "make size         flash and RAM per core"
+	@echo "make lint         -Wpedantic, the build options, and the headers as C and C++"
+	@echo "make docs-check   Doxygen over the public headers, warnings as errors"
+	@echo "make cmake-check  a CMake project that links the library"
+	@echo "make clean"
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all check host-test tool-test cross size lint docs-check cmake-check help clean

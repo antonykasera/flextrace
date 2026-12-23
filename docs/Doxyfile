@@ -1,0 +1,24 @@
+# Doxygen settings that differ from the defaults
+
+PROJECT_NAME           = flextrace
+PROJECT_NUMBER         = $(FLEXTRACE_VERSION)
+PROJECT_BRIEF          = "Event tracing for Cortex-M over SEGGER RTT"
+OUTPUT_DIRECTORY       = build/doxygen
+INPUT                  = include
+STRIP_FROM_PATH        = include
+OPTIMIZE_OUTPUT_FOR_C  = YES
+JAVADOC_AUTOBRIEF      = YES
+SORT_MEMBER_DOCS       = NO
+
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = FTR_INLINE=
+
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO

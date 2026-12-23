@@ -1,0 +1,10 @@
+#include "ftr.h"
+
+uint32_t ftr_time(void) { return 0; }
+
+int main(void) {
+  static uint32_t buf[64];
+  ftr_init(buf, sizeof buf);
+  ftr_mark(1);
+  return 0;
+}

@@ -1,0 +1,125 @@
+/**
+ * @file ftr.h
+ * @brief Timestamped trace events in a RAM ring, read over SEGGER RTT
+ *
+ * Events are 8 bytes. They can be recorded from thread mode and from
+ * interrupts, except NMI and HardFault, which PRIMASK does not mask. When the
+ * ring is full, new events are dropped, and the trace records how many were
+ * lost. Define `FTR_DISABLE` for the whole build to compile the calls out.
+ *
+ * Copyright (c) 2026 Antony Kasera
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef FTR_H
+#define FTR_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** static inline with the always_inline attribute. */
+#define FTR_INLINE static inline __attribute__((always_inline))
+
+/**
+ * @name Asserts
+ * Programmer errors trap. Define `FTR_ASSERT_FAIL` to report them instead, or
+ * `FTR_DISABLE_ASSERT` to compile the checks out.
+ * @{
+ */
+
+#ifndef FTR_ASSERT_FAIL
+/** Called on a failed assert; traps unless defined first. */
+#define FTR_ASSERT_FAIL(file, line) __builtin_trap()
+#endif
+#ifdef FTR_DISABLE_ASSERT
+/** Calls `FTR_ASSERT_FAIL` when cond is false. */
+#define FTR_ASSERT(cond) ((void)0)
+#else
+/** Calls `FTR_ASSERT_FAIL` when cond is false. */
+#define FTR_ASSERT(cond)                                                       \
+  do {                                                                         \
+    if (!(cond)) {                                                             \
+      FTR_ASSERT_FAIL(__FILE__, __LINE__);                                     \
+    }                                                                          \
+  } while (0)
+#endif
+
+/** @} */
+
+/** Largest event ID. */
+#define FTR_ID_MAX 0x3FFEU
+
+/** @cond */
+#define FTR_KIND_MARK 0U
+#define FTR_KIND_BEGIN 1U
+#define FTR_KIND_END 2U
+#define FTR_KIND_VALUE 3U
+/** @endcond */
+
+#ifndef FTR_DISABLE
+
+/**
+ * Start an empty trace. Events recorded before the first call are discarded.
+ *
+ * On Armv7-M and Armv8-M Mainline this also starts the DWT cycle counter,
+ * without resetting it. On a core with a data cache, buf and the library's
+ * .bss must be in non-cacheable memory, since a debugger reads past the cache.
+ *
+ * @param buf  storage; must stay valid while tracing
+ * @param size bytes, a power of two from 32 to 2^30; holds size / 8 - 1 events
+ */
+void ftr_init(uint32_t *buf, size_t size);
+
+/** @cond */
+void ftr_write(uint32_t event);
+/** @endcond */
+
+/**
+ * Supplied by the application on Armv6-M and Armv8-M Baseline, which have no
+ * cycle counter, and on other cores with `FTR_CUSTOM_TIME` defined. It returns
+ * a count that rises at a fixed rate and wraps at 2^32, and it runs with
+ * interrupts masked.
+ */
+uint32_t ftr_time(void);
+
+#else
+
+FTR_INLINE void ftr_init(uint32_t *buf, size_t size) {
+  (void)buf;
+  (void)size;
+}
+
+FTR_INLINE void ftr_write(uint32_t event) { (void)event; }
+
+#endif
+
+/** @cond */
+FTR_INLINE void ftr_event(uint32_t kind, uint32_t id, uint16_t value) {
+  FTR_ASSERT(id <= FTR_ID_MAX);
+  ftr_write((kind << 30) | (id << 16) | value);
+}
+/** @endcond */
+
+/** Record a point in time. */
+FTR_INLINE void ftr_mark(uint32_t id) { ftr_event(FTR_KIND_MARK, id, 0U); }
+
+/** Open a span; the matching `ftr_end` has the same id. */
+FTR_INLINE void ftr_begin(uint32_t id) { ftr_event(FTR_KIND_BEGIN, id, 0U); }
+
+/** Close the span opened last with this id. */
+FTR_INLINE void ftr_end(uint32_t id) { ftr_event(FTR_KIND_END, id, 0U); }
+
+/** Record a sample of a signal. */
+FTR_INLINE void ftr_value(uint32_t id, int16_t value) {
+  ftr_event(FTR_KIND_VALUE, id, (uint16_t)value);
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* FTR_H */

@@ -1,0 +1,144 @@
+/**
+ * @file test_ftr.c
+ * @brief Tests for the event ring, with the test as the debugger
+ *
+ * Copyright (c) 2026 Antony Kasera
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include "ftr.h"
+#include "ftr_rtt.h"
+#include "test_assert.h"
+#include <string.h>
+
+typedef struct {
+  uint32_t time;
+  uint32_t event;
+} Event;
+
+static uint32_t clock_now;
+static uint32_t ring[8]; /* 32 bytes, 3 events */
+
+uint32_t ftr_time(void) { return clock_now; }
+
+static uint32_t event(uint32_t kind, uint32_t id, uint32_t value) {
+  return kind << 30 | id << 16 | value;
+}
+
+static size_t drain(Event *out, size_t max) {
+  size_t n = 0;
+  while (n < max && ftr_rtt.up.rd != ftr_rtt.up.wr) {
+    memcpy(&out[n++], (const char *)ftr_rtt.up.buf + ftr_rtt.up.rd,
+           sizeof(Event));
+    ftr_rtt.up.rd = (ftr_rtt.up.rd + 8U) % ftr_rtt.up.size;
+  }
+  return n;
+}
+
+void test_before_init(void) {
+  ftr_mark(1);
+  ASSERT_EQ(ftr_rtt.up.wr, 0);
+  ASSERT_EQ(ftr_rtt.id[0], 0);
+}
+
+void test_init(void) {
+  ftr_init(ring, sizeof ring);
+  ASSERT_EQ(memcmp(ftr_rtt.id, "SEGGER RTT\0\0\0\0\0", 16), 0);
+  ASSERT_EQ(ftr_rtt.n_up, 1);
+  ASSERT_EQ(ftr_rtt.n_down, 0);
+  ASSERT_EQ(ftr_rtt.up.buf == ring, 1);
+  ASSERT_EQ(ftr_rtt.up.size, 32);
+  ASSERT_EQ(ftr_rtt.up.wr, 0);
+  ASSERT_EQ(ftr_rtt.up.rd, 0);
+}
+
+void test_events(void) {
+  static uint32_t buf[64];
+  Event e[8];
+  ftr_init(buf, sizeof buf);
+  clock_now = 100;
+  ftr_begin(1);
+  clock_now = 110;
+  ftr_value(2, -5);
+  clock_now = 120;
+  ftr_mark(0);
+  clock_now = 130;
+  ftr_end(FTR_ID_MAX);
+  ASSERT_EQ(drain(e, 8), 4);
+  ASSERT_EQ(e[0].time, 100);
+  ASSERT_EQ(e[0].event, event(1, 1, 0));
+  ASSERT_EQ(e[1].time, 110);
+  ASSERT_EQ(e[1].event, event(3, 2, 0xFFFB));
+  ASSERT_EQ(e[2].time, 120);
+  ASSERT_EQ(e[2].event, event(0, 0, 0));
+  ASSERT_EQ(e[3].time, 130);
+  ASSERT_EQ(e[3].event, event(2, 0x3FFE, 0));
+}
+
+void test_wrap(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring);
+  for (uint32_t i = 0; i < 100U; i++) {
+    clock_now = i;
+    ftr_mark(i);
+    ftr_value(i, (int16_t)i);
+    ASSERT_EQ(drain(e, 4), 2);
+    ASSERT_EQ(e[0].time, i);
+    ASSERT_EQ(e[0].event, event(0, i, 0));
+    ASSERT_EQ(e[1].event, event(3, i, i));
+  }
+}
+
+void test_lost(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring);
+  for (uint32_t i = 0; i < 5U; i++) {
+    clock_now = i;
+    ftr_mark(i);
+  }
+  ASSERT_EQ(drain(e, 1), 1);
+  ASSERT_EQ(e[0].event, event(0, 0, 0));
+  ftr_mark(5); /* room for one event, and the count needs another */
+  ASSERT_EQ(drain(e, 4), 2);
+  ASSERT_EQ(e[1].event, event(0, 2, 0));
+  clock_now = 50;
+  ftr_mark(6);
+  ftr_mark(7);
+  ASSERT_EQ(drain(e, 4), 3);
+  ASSERT_EQ(e[0].time, 50);
+  ASSERT_EQ(e[0].event, event(0, 0x3FFF, 3));
+  ASSERT_EQ(e[1].time, 50);
+  ASSERT_EQ(e[1].event, event(0, 6, 0));
+  ASSERT_EQ(e[2].event, event(0, 7, 0));
+}
+
+void test_lost_saturates(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring);
+  for (uint32_t i = 0; i < 3U + 70000U; i++) {
+    ftr_mark(1);
+  }
+  ASSERT_EQ(drain(e, 4), 3);
+  ftr_mark(2);
+  ASSERT_EQ(drain(e, 4), 2);
+  ASSERT_EQ(e[0].event, event(0, 0x3FFF, 0xFFFF));
+}
+
+void test_partial_read(void) {
+  ftr_init(ring, sizeof ring);
+  ftr_mark(1);
+  ftr_mark(2);
+  ftr_mark(3);
+  ftr_rtt.up.rd = 7;
+  ftr_mark(4);
+  ASSERT_EQ(ftr_rtt.up.wr, 0);
+  ftr_mark(5); /* the reader still owns byte 7 */
+  ASSERT_EQ(ftr_rtt.up.wr, 0);
+}
+
+void test_asserts(void) {
+  ASSERT_TRAPS(ftr_init(NULL, 32));
+  ASSERT_TRAPS(ftr_init(ring, 16));
+  ASSERT_TRAPS(ftr_init(ring, 48));
+  ASSERT_TRAPS(ftr_mark(FTR_ID_MAX + 1U));
+}
