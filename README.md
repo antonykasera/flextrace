@@ -121,8 +121,9 @@ than 2^32 ticks apart, which is 59 seconds at 72 MHz. A longer gap appears
 shorter on the timeline. The DWT counter stops while the core sleeps in WFI on
 some devices.
 
-On a Cortex-M7 with the data cache enabled, place the buffer and the library's
-`.bss` in non-cacheable memory.
+On a Cortex-M7 or M55 with the data cache enabled, the probe can read data that
+the cache has not written back. Place the buffer in non-cacheable memory, and
+set `FTR_SECTION` to a linker section in such memory.
 
 ## Performance
 
@@ -141,6 +142,7 @@ Define these macros for the whole build:
 | --- | --- |
 | `FTR_DISABLE` | Compiles the trace calls out |
 | `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` on all cores |
+| `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
 | `FTR_ASSERT_FAIL(file, line)` | Called when an assertion fails, a trap by default |
 | `FTR_DISABLE_ASSERT` | Compiles the assertions out |
 

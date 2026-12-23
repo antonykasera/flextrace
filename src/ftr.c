@@ -21,9 +21,15 @@
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 #endif
 
-/* the probe reads these; without used, -flto removes ftr_info */
-__attribute__((used)) FTR_Rtt ftr_rtt;
-__attribute__((used)) FTR_Info ftr_info;
+/* used, because -flto removes ftr_info otherwise */
+#ifdef FTR_SECTION
+#define PROBE_DATA __attribute__((used, section(FTR_SECTION)))
+#else
+#define PROBE_DATA __attribute__((used))
+#endif
+
+PROBE_DATA FTR_Rtt ftr_rtt;
+PROBE_DATA FTR_Info ftr_info;
 
 static uint32_t mask; /* size - 1; 0 before ftr_init, which leaves no room */
 static uint32_t lost;

@@ -116,8 +116,9 @@ extern "C" {
  * Start an empty trace. Events recorded before the first call are discarded.
  *
  * On Armv7-M and Armv8-M Mainline this also starts the DWT cycle counter,
- * without resetting it. On a core with a data cache, buf and the library's
- * .bss must be in non-cacheable memory, since a debugger reads past the cache.
+ * without resetting it. On a core with a data cache, buf and the section
+ * `FTR_SECTION` must be in non-cacheable memory. A debugger reads past the
+ * cache.
  *
  * @param buf      storage; must stay valid while tracing
  * @param size     bytes, a power of two from 32 to 2^30; holds size / 8 - 1
