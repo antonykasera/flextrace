@@ -5,13 +5,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE, signed
-from .names import Event, lookup
+from .names import ID_EXCEPTION, Event, lookup
 
 
 def convert(capture):
-    """Return the Chrome trace of a capture, with one track per event ID."""
+    """Return the Chrome trace of a capture, with one track per event ID.
+
+    Interrupts go in a second process, which Perfetto shows as a separate group.
+    """
     out = [{"ph": "M", "name": "process_name", "pid": 0, "args": {"name": "firmware"}}]
     tracks, depth = set(), {}
+    interrupts = False
     last_us = 0.0
     buffered = False
 
@@ -21,12 +25,18 @@ def convert(capture):
         return lookup(ident, capture.events)
 
     def emit(ph, ident, us, **extra):
+        nonlocal interrupts
         name = event(ident).name
+        pid = int(ID_EXCEPTION <= ident < ID_CONTROL)
+        if pid and not interrupts:
+            interrupts = True
+            out.append({"ph": "M", "name": "process_name", "pid": pid,
+                        "args": {"name": "interrupts"}})
         if ident not in tracks:
             tracks.add(ident)
-            out.append({"ph": "M", "name": "thread_name", "pid": 0, "tid": ident,
+            out.append({"ph": "M", "name": "thread_name", "pid": pid, "tid": ident,
                         "args": {"name": name}})
-        out.append({"name": name, "ph": ph, "pid": 0, "tid": ident, "ts": us, **extra})
+        out.append({"name": name, "ph": ph, "pid": pid, "tid": ident, "ts": us, **extra})
 
     for ns, ticks, kind, ident, value in capture.records():
         us = ticks * 1e6 / capture.clock

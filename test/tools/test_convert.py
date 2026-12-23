@@ -45,6 +45,20 @@ class Convert(unittest.TestCase):
                          ["firmware", "loop", "level", "event 3"])
         self.assertEqual([e["args"] for e in events if e["ph"] == "C"], [{"%": -3.5}])
 
+    def test_interrupts(self):
+        tick, irq = names.ID_EXCEPTION + 15, names.ID_EXCEPTION + 44
+        data = pack((0, fd.BEGIN, tick, 0), (1, fd.BEGIN, irq, 0), (2, fd.END, irq, 0),
+                    (3, fd.MARK, 1, 0), (9, fd.MARK, fd.ID_CONTROL, 4))
+        trace = convert(data, 1e6, {tick: Event("SysTick_Handler")})
+        self.assertEqual(rows(trace), [("B", tick, 0), ("B", irq, 1), ("E", irq, 2),
+                                       ("i", 1, 3), ("E", tick, 3), ("i", fd.ID_CONTROL, 9)])
+        self.assertEqual([(e["pid"], e["args"]["name"]) for e in trace["traceEvents"]
+                          if e["ph"] == "M"],
+                         [(0, "firmware"), (1, "interrupts"), (1, "SysTick_Handler"),
+                          (1, "IRQ 28"), (0, "event 1"), (0, "events lost")])
+        self.assertEqual({e["pid"] for e in trace["traceEvents"] if e.get("tid") in (tick, irq)},
+                         {1})
+
     def test_time_wraps(self):
         data = pack((0xFFFFFFF0, 0, 1, 0), (0x10, 0, 1, 0), (0x08, 0, 1, 0))
         self.assertEqual([t for _, _, t in rows(convert(data, 1e6))],

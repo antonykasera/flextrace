@@ -64,7 +64,8 @@ pipx install flextrace
 flextrace record firmware.elf -t 2 --open
 ```
 
-Events with the same ID share a track. The recording is saved in `trace.ftr`.
+Events with the same ID share a track. Interrupts are in a separate group of
+tracks. The recording is saved in `trace.ftr`.
 
 ## Recording
 
