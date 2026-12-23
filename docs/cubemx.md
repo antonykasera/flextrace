@@ -9,7 +9,7 @@ Add the repository as a submodule in the project folder:
 
 ```sh
 git submodule add https://github.com/antonykasera/flextrace.git lib/flextrace
-git -C lib/flextrace checkout v0.2.0
+git -C lib/flextrace checkout v0.3.0
 ```
 
 ## Build
