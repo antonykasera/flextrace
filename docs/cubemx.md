@@ -80,11 +80,8 @@ static uint32_t trace_buf[1024];
   /* USER CODE END 3 */
 ```
 
-`SystemCoreClock` is correct after `SystemClock_Config()`, which runs before the
-`USER CODE BEGIN 2` comment.
-
-On a Cortex-M0, M0+ or M23, include `ftr.h` in the interrupt file as well
-(`stm32g0xx_it.c` on an STM32G0) and count the SysTick interrupts:
+On a Cortex-M0, M0+ or M23, also include `ftr.h` in the interrupt file
+(`stm32g0xx_it.c` on an STM32G0) and call `ftr_tick` in the SysTick handler:
 
 ```c
 void SysTick_Handler(void)

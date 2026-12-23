@@ -23,14 +23,14 @@ little-endian 32-bit words.
 | 0x3D00 to 0x3FFE | Reserved |
 | 0x3FFF | Control records |
 
-A control record of kind 0 reports lost events. Its value is the number of events
-dropped since the previous record, and 65535 stands for 65535 or more. It has
-the timestamp of the event that follows it. The other kinds are reserved for
-later versions, and the converter skips them.
+A control record of kind 0 reports lost events. Its value is the number of
+events dropped since the previous record. A value of 65535 means 65535 or more.
+The timestamp is that of the next event. The other kinds are reserved, and the
+converter skips them.
 
 ## Capture file
 
-A `.ftr` file starts with a line of JSON, which ends with a newline.
+A `.ftr` file starts with a line of JSON.
 
 | Key | Content |
 | --- | --- |

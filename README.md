@@ -5,13 +5,13 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Event tracing for Cortex-M microcontrollers. The firmware records timestamped
-8-byte events in a RAM buffer, a debug probe reads them over SEGGER RTT while
-the core runs, and the `flextrace` command converts them to a timeline for
+events in a RAM buffer, and a debug probe reads them over SEGGER RTT while the
+core runs. The `flextrace` command shows them on a timeline in
 [Perfetto](https://ui.perfetto.dev). Written in C11 with no allocation.
 
 ## Quick start
 
-The example in `examples/bluepill` runs on an STM32F103C8 Blue Pill and uses no
+The example in `examples/bluepill` runs on an STM32F103C8 Blue Pill without a
 HAL. It needs arm-none-eabi-gcc, OpenOCD 0.12, Python 3.11 and an ST-Link.
 
 ```sh
@@ -56,8 +56,8 @@ int main(void) {
 }
 ```
 
-With this firmware running on the target, install the command, record two seconds
-of events and open them in Perfetto:
+With the firmware running, install the command, record two seconds of events and
+open them in Perfetto:
 
 ```sh
 pipx install flextrace
@@ -82,12 +82,12 @@ probe or a J-Link. It has been tested with an ST-Link V2.
 | `--openocd-config FILE` | Uses an OpenOCD file for the probe and the target |
 | `--server HOST:PORT` | Uses an OpenOCD that is already running, through its Tcl port |
 
-A recording starts with the events that were already in the buffer. If the
-buffer was full, a gap follows them.
+A recording starts with the events already in the buffer. If the buffer was
+full, a gap follows them.
 
 `--open` serves the trace on port 9001 of the local host, and Perfetto loads it
-in the browser. The trace is not uploaded. To keep a file for Perfetto, convert
-the recording to JSON:
+in the browser. The trace is not uploaded. `flextrace convert` writes a
+recording as a JSON file for Perfetto:
 
 ```sh
 flextrace convert trace.ftr -o trace.json
@@ -123,9 +123,8 @@ The macros go at file scope in a C or C++ file. The ID is an enumerator, a macro
 or an integer. The names are stored in the ELF file and are not loaded to the
 target. They take no flash when the program is linked with `--gc-sections`.
 
-`flextrace info firmware.elf` lists the names in a program. `convert` can also
-read them from a text file with `--names`. A line of the file holds an ID and a
-name.
+`flextrace info firmware.elf` lists the names in a program. With `--names`,
+`convert` reads them from a text file with one ID and name per line.
 
 ## Timestamps
 
@@ -139,13 +138,15 @@ With SysTick, the application calls `ftr_tick()` as the first statement of its
 interrupts are masked for longer than a SysTick period, the timestamps fall
 behind by the missed periods.
 
-`FTR_CUSTOM_TIME` selects a function of the application, `uint32_t
-ftr_time(void)`, for projects that stop SysTick.
+With `FTR_CUSTOM_TIME`, timestamps come from `uint32_t ftr_time(void)`, which
+the application defines. Projects that stop SysTick can use it.
 
-The converter unwraps the 32-bit timestamps. Two consecutive events must be less
-than 2^32 ticks apart, which is 59 seconds at 72 MHz. A longer gap appears
-shorter on the timeline. The DWT counter stops while the core sleeps in WFI on
-some devices.
+The 32-bit timestamps wrap after 59 seconds at 72 MHz. A recording also holds
+the arrival times of the events, which the converter uses to restore longer
+gaps. In raw bytes from the RTT buffer, a longer gap appears shorter on the
+timeline.
+
+The DWT counter stops while the core sleeps in WFI on some devices.
 
 On a Cortex-M7 or M55 with the data cache enabled, the probe can read data that
 the cache has not written back. Place the buffer in non-cacheable memory, and
@@ -214,8 +215,8 @@ make docs-check    # Doxygen, output in build/doxygen/html
 make cmake-check   # a CMake project that links the library
 ```
 
-`make help` lists the other targets. The [changelog](CHANGELOG.md) lists the
-changes.
+`make help` lists the other targets. Changes are listed in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
