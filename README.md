@@ -179,6 +179,9 @@ target_link_libraries(app PRIVATE flextrace::flextrace)
 The library needs a GCC or clang compiler. The `flextrace` command needs Python
 3.11 or later, and OpenOCD 0.12 or later to record.
 
+A project can keep a copy of `include/ftr.h` and define `FTR_DISABLE` to build
+without the rest of flextrace. The trace calls then compile to no code.
+
 ## Testing
 
 ```sh

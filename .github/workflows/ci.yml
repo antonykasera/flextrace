@@ -25,6 +25,9 @@ jobs:
       - name: Command tests
         run: make tool-test HOST_CC=${{ matrix.cc }}
 
+      - name: ftr.h without the library
+        run: make single-check HOST_CC=${{ matrix.cc }}
+
       - name: CMake project
         run: make cmake-check
 

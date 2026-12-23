@@ -18,7 +18,7 @@ LINT = $(STD) $(WARN) -Wpedantic -fsyntax-only -Iinclude
 
 all: check
 
-check: host-test tool-test cross lint
+check: host-test tool-test single-check cross lint
 
 HOST_BUILD  = $(BUILD)/host-$(HOST_CC)
 HOST_CFLAGS = $(STD) $(WARN) -O2 -g -Iinclude -Isrc \
@@ -40,6 +40,18 @@ host-test: $(HOST_BUILD)/test_runner
 
 tool-test: $(HOST_BUILD)/stream
 	FTR_STREAM=$(abspath $<) $(PYTHON) -B -m unittest discover -s test/tools
+
+# ftr.h copied without the library: no symbol of flextrace may be left
+SINGLE = $(BUILD)/single
+
+single-check:
+	@mkdir -p $(SINGLE)
+	cp include/ftr.h $(SINGLE)/
+	$(HOST_CC) $(STD) $(WARN) -DFTR_DISABLE -I$(SINGLE) test/single/main.c -o $(SINGLE)/c
+	$(HOST_CXX) -std=c++11 $(WARN) -DFTR_DISABLE -I$(SINGLE) -x c++ test/single/main.c -o $(SINGLE)/cxx
+	./$(SINGLE)/c
+	./$(SINGLE)/cxx
+	! nm $(SINGLE)/c $(SINGLE)/cxx | grep ftr_
 
 CPUS       = m0 m0plus m3 m4 m7 m33 m55
 CPU_m0     = -mcpu=cortex-m0 -mfloat-abi=soft
@@ -90,10 +102,11 @@ cmake-check:
 	./$(BUILD)/cmake/app
 
 help:
-	@echo "make [check]      host-test, tool-test, cross, lint"
+	@echo "make [check]      host-test, tool-test, single-check, cross, lint"
 	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang for the other compiler)"
 	@echo "make tool-test    tests of the flextrace command"
-	@echo "make cross        -Werror builds for Cortex-M0+, M3, M4, M7 and M33"
+	@echo "make single-check ftr.h without the library, as C and C++"
+	@echo "make cross        -Werror builds for Cortex-M0, M0+, M3, M4, M7, M33 and M55"
 	@echo "make size         flash and RAM per core"
 	@echo "make lint         -Wpedantic, the build options, and the headers as C and C++"
 	@echo "make docs-check   Doxygen over the public headers, warnings as errors"
@@ -103,4 +116,4 @@ help:
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check host-test tool-test cross size lint docs-check cmake-check help clean
+.PHONY: all check host-test tool-test single-check cross size lint docs-check cmake-check help clean

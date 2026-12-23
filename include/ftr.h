@@ -35,7 +35,7 @@ extern "C" {
 /** Called on a failed assert; traps unless defined first. */
 #define FTR_ASSERT_FAIL(file, line) __builtin_trap()
 #endif
-#ifdef FTR_DISABLE_ASSERT
+#if defined(FTR_DISABLE_ASSERT) || defined(FTR_DISABLE)
 /** Calls `FTR_ASSERT_FAIL` when cond is false. */
 #define FTR_ASSERT(cond) ((void)0)
 #else

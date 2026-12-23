@@ -1,0 +1,24 @@
+/**
+ * @file main.c
+ * @brief Trace calls that build with ftr.h alone when FTR_DISABLE is defined
+ *
+ * Copyright (c) 2026 Antony Kasera
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include "ftr.h"
+
+enum { WORK = 1, LEVEL };
+FTR_NAME(WORK, "work");
+FTR_COUNTER(LEVEL, "level", "%", 0.1);
+
+int main(void) {
+  static uint32_t buf[64];
+  ftr_init(buf, sizeof buf, 72000000U);
+  ftr_tick();
+  ftr_begin(WORK);
+  ftr_value(LEVEL, 5);
+  ftr_end(WORK);
+  ftr_mark(FTR_ID_MAX + 1U);
+  return 0;
+}
