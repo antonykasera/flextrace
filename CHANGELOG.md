@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `flextrace report` prints the CPU share of the tasks and the time from a task becoming ready until it runs. `--limits` accepts these figures.
+- With FreeRTOS, `flextrace report` assigns a span to the task that opened it. The time of other tasks no longer counts in `Self %`.
 - `flextrace record` reports an OpenOCD older than 0.12. It used to report that the target's memory could not be read.
 
 ## v0.2.0 (2026-12-23)

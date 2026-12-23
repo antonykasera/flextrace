@@ -13,7 +13,8 @@ from .errors import ToolError
 LOWER = {"count", "min_us", "period_min_us", "min"}  # the other limits are upper limits
 GLOBAL = ("busy_percent", "lost")
 EVENT = ("count", "self_percent", "total_percent", "min_us", "median_us", "p99_us", "max_us",
-         "period_min_us", "period_median_us", "period_max_us", "min", "mean", "max")
+         "period_min_us", "period_median_us", "period_max_us", "wait_median_us", "wait_p99_us",
+         "wait_max_us", "min", "mean", "max")
 
 
 def check(report, path, events):
@@ -35,7 +36,7 @@ def check(report, path, events):
             compare("", title, report[title], table)
             continue
         ident = names.find(title, events)
-        rows = [e for kind in ("spans", "marks", "values") for e in report[kind]
+        rows = [e for kind in ("spans", "marks", "values", "tasks") for e in report[kind]
                 if e["id"] == ident]
         for key, limit in table.items():
             row = next((e for e in rows if key in e), None)

@@ -1,0 +1,179 @@
+# @file test_tasks.py
+# @brief Tests for the task records of an RTOS
+#
+# Copyright (c) 2026 Antony Kasera
+# SPDX-License-Identifier: Apache-2.0
+
+import collections
+import os
+import random
+import struct
+import sys
+import unittest
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from flextrace import capture, names, report  # noqa: E402
+from flextrace.capture import BEGIN, END, ID_CONTROL, MARK  # noqa: E402
+from flextrace.names import ID_EXCEPTION, ID_TASK, Event  # noqa: E402
+
+NONE = 0xFF
+A, B, IDLE = ID_TASK + 1, ID_TASK + 2, ID_TASK + 3
+IRQ = ID_EXCEPTION + 44
+EVENTS = {1: Event("filter"), 2: Event("draw"), A: Event("control"), B: Event("display"),
+          IDLE: Event("IDLE")}
+
+
+def run(t, task, previous=NONE, ready=False):
+    previous = previous if previous == NONE else previous - ID_TASK
+    return t, BEGIN, task, previous | ready << 8
+
+
+def record(*events, ns=0):
+    return ns, b"".join(struct.pack("<II", t, k << 30 | i << 16 | (v[0] if v else 0))
+                        for t, k, i, *v in events)
+
+
+def analyze(*chunks):
+    return report.analyze(capture.Capture(list(chunks), 1e6, EVENTS))
+
+
+def figures(rows, *keys):
+    return {e["id"]: tuple(e[k] for k in keys) for e in rows}
+
+
+class Report(unittest.TestCase):
+    def test_tasks(self):
+        got = analyze(record(run(0, IDLE), (10, MARK, A), run(12, A, IDLE, True),
+                             (20, BEGIN, IRQ), (25, END, IRQ), run(40, IDLE, A), (60, MARK, A),
+                             run(64, A, IDLE, True), run(100, IDLE, A)))
+        self.assertEqual(figures(got["tasks"], "count", "self_percent", "total_percent",
+                                 "median_us", "max_us", "wait_median_us", "wait_max_us"),
+                         {A: (2, 59, 64, 28, 36, 2, 4),
+                          IDLE: (3, 36, 36, 12, 24, None, None)})
+        self.assertEqual(got["busy_percent"], 64)
+
+    def test_interrupt_in_the_idle_task(self):
+        got = analyze(record(run(0, IDLE), (20, BEGIN, IRQ), (30, END, IRQ), (100, MARK, 1)))
+        self.assertEqual(got["busy_percent"], 10)
+        self.assertEqual(figures(got["tasks"], "self_percent", "total_percent"), {IDLE: (90, 100)})
+
+    def test_preempted_span(self):
+        got = analyze(record(run(0, B), (10, BEGIN, 2), (20, MARK, A), run(20, A, B, True),
+                             (25, BEGIN, 1), (35, END, 1), run(40, B, A), (60, END, 2),
+                             (100, MARK, 9)))
+        self.assertEqual(figures(got["spans"], "self_percent", "total_percent", "max_us"),
+                         {1: (10, 10, 10), 2: (30, 50, 50)})
+        self.assertEqual(figures(got["tasks"], "count", "wait_max_us"), {A: (1, 0), B: (2, None)})
+
+    def test_one_span_in_two_tasks(self):
+        got = analyze(record(run(0, B), (0, BEGIN, 1), run(10, A, B, True), (10, BEGIN, 1),
+                             (30, END, 1), run(30, B, A), (100, END, 1)))
+        self.assertEqual(figures(got["spans"], "count", "min_us", "max_us", "self_percent",
+                                 "total_percent"), {1: (2, 20, 100, 100, 100)})
+
+    def test_span_that_ends_in_another_task(self):
+        got = analyze(record(run(0, B), (0, BEGIN, 1), run(10, A, B), (30, END, 1), (40, MARK, 9)))
+        self.assertEqual(figures(got["spans"], "count", "max_us", "total_percent"),
+                         {1: (1, 30, 75)})
+
+    def test_span_opened_before_the_recording(self):
+        got = analyze(record((0, MARK, 9), run(20, B, A), (30, END, 2), (100, MARK, 9)))
+        self.assertEqual(figures(got["spans"], "self_percent", "total_percent"), {2: (10, 30)})
+
+    def test_running_task_at_the_start(self):
+        got = analyze(record((0, BEGIN, 1), (30, END, 1), run(40, IDLE, A), (100, MARK, 9)))
+        self.assertEqual(figures(got["tasks"], "count", "total_percent", "max_us"),
+                         {A: (0, 40, None), IDLE: (1, 60, None)})
+        self.assertEqual(got["busy_percent"], 40)
+
+    def test_buffered_records(self):
+        got = analyze(record(run(0, IDLE), (4, MARK, A), ns=None),
+                      record(run(10, A, IDLE, True), run(30, IDLE, A), (110, MARK, 9)))
+        self.assertEqual(figures(got["tasks"], "count", "total_percent", "max_us", "wait_max_us"),
+                         {A: (1, 20, 20, None), IDLE: (1, 80, None, None)})
+
+    def test_deleted_and_suspended_tasks(self):
+        got = analyze(record(run(0, IDLE), (10, MARK, A), (25, END, A), (28, END, B),
+                             (50, MARK, A), run(53, A, IDLE, True), run(60, IDLE, A)))
+        self.assertEqual(figures(got["tasks"], "count", "max_us", "wait_median_us", "wait_max_us"),
+                         {A: (1, 7, 3, 3), IDLE: (2, 53, None, None)})
+
+    def test_ready_again_before_the_switch(self):
+        got = analyze(record(run(0, A), (5, MARK, A), run(10, B, A, True), run(20, A, B)))
+        self.assertEqual(figures(got["tasks"], "count", "max_us", "wait_max_us"),
+                         {A: (2, 10, None), B: (1, 10, None)})
+
+    def test_tasks_without_a_number(self):
+        got = analyze(record(run(0, IDLE), run(10, ID_TASK, IDLE), run(25, IDLE, ID_TASK),
+                             (100, MARK, 9)))
+        self.assertEqual(figures(got["tasks"], "name", "count", "total_percent"),
+                         {ID_TASK: ("other tasks", 1, 15), IDLE: ("IDLE", 2, 85)})
+
+    def test_lost_switches(self):
+        got = analyze(record(run(0, A), (10, MARK, B), (20, MARK, 9), (50, MARK, ID_CONTROL, 6),
+                             (50, MARK, 9), run(60, IDLE, B), run(70, B, IDLE)))
+        self.assertEqual((got["duration_s"], got["missing_s"]), (70e-6, 30e-6))
+        self.assertEqual(figures(got["tasks"], "count", "total_percent", "wait_max_us"),
+                         {A: (1, 50, None), B: (1, 25, None), IDLE: (1, 25, None)})
+
+    def test_text(self):
+        out = report.text(analyze(record(run(0, IDLE), (10, MARK, A), run(12, A, IDLE, True),
+                                         run(40, IDLE, A), (100, MARK, 1))))
+        self.assertIn("""\
+Tasks    Runs  Self %  Total %  Median us  Max us  Median wait us  Max wait us
+IDLE        2    72.0     72.0      12.00   12.00               -            -
+control     1    28.0     28.0      28.00   28.00            2.00         2.00
+""", out)
+
+    def test_random_schedules(self):
+        rng = random.Random(1)
+        for _ in range(200):
+            events, t, running = [run(0, A)], 0, A
+            stacks = collections.defaultdict(list)
+            own, total, busy = collections.Counter(), collections.Counter(), 0
+            for _ in range(rng.randrange(2, 60)):
+                step = rng.randrange(1, 50)
+                t += step
+                stack = stacks[running]
+                busy += step * (bool(stack) or running != IDLE)
+                total[running] += step
+                own[running] += step * (IRQ not in stack)
+                if stack:
+                    own[stack[-1]] += step
+                for span in {s for stack in stacks.values() for s in stack}:
+                    total[span] += step
+                if stack and (stack[-1] == IRQ or rng.random() < 0.4):
+                    events.append((t, END, stack.pop()))
+                elif rng.random() < 0.5:
+                    task = rng.choice([x for x in (A, B, IDLE) if x != running])
+                    events.append(run(t, task, running, rng.random() < 0.5))
+                    running = task
+                else:
+                    stack.append(rng.choice([running - ID_TASK, 10 + running - ID_TASK, IRQ]))
+                    events.append((t, BEGIN, stack[-1]))
+            if rng.random() < 0.5 and any(e[2] in (B, IDLE) for e in events):
+                events[0] = (0, MARK, 9)
+            got = analyze(record(*events))
+            self.assertEqual(got["busy_percent"], round(100 * busy / t, 3))
+            for row in got["tasks"] + got["spans"]:
+                self.assertEqual((row["self_percent"], row["total_percent"]),
+                                 (round(100 * own[row["id"]] / t, 3),
+                                  round(100 * total[row["id"]] / t, 3)))
+
+
+class Names(unittest.TestCase):
+    def test_default_names(self):
+        self.assertEqual(names.lookup(ID_TASK, {}), Event("other tasks"))
+        self.assertEqual(names.lookup(ID_TASK + 16, {}), Event("task 16"))
+
+    def test_two_events_with_one_name(self):
+        events = {1: Event("control"), 7: Event("sync"), A: Event("control")}
+        self.assertEqual(names.find("sync", events), 7)
+        self.assertEqual(names.find(str(A), events), A)
+        with self.assertRaisesRegex(names.ToolError, f'"control" is the name of events 1, {A}'):
+            names.find("control", events)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,104 @@
+# @file tracker.py
+# @brief Follows the running task and the open spans through a trace
+#
+# Copyright (c) 2026 Antony Kasera
+# SPDX-License-Identifier: Apache-2.0
+
+import collections
+
+from .capture import BEGIN, END, ID_CONTROL, MARK
+from .names import ID_EXCEPTION, ID_TASK
+
+NO_TASK = 0xFF  # previous task of the first switch
+STILL_READY = 0x100
+RUNNING, READY = "running", "ready"
+
+
+def is_task(ident):
+    return ID_TASK <= ident < ID_EXCEPTION
+
+
+def is_interrupt(ident):
+    return ID_EXCEPTION <= ident < ID_CONTROL
+
+
+def split(cap):
+    """Return the records between lost events, the start of the recording and the events lost."""
+    segments, start, lost = [], None, 0
+    new = True
+    for ns, ticks, kind, ident, value in cap.records():
+        if ident != ID_CONTROL:
+            if ns is not None and start is None:
+                start, lost = ticks, 0
+            if new:
+                segments.append([])
+                new = False
+            segments[-1].append((ticks, kind, ident, value))
+        elif kind == MARK:
+            new = True
+            lost += value
+    return segments, start or 0, lost
+
+
+class Tracker:
+    """Follows the states of the tasks and the open spans through records without lost events.
+
+    A program without an RTOS has one stack of spans, under the task None.
+    """
+
+    def __init__(self, records):
+        first = next((value & 0xFF for _, kind, ident, value in records
+                      if kind == BEGIN and is_task(ident)), NO_TASK)
+        self.running = None if first == NO_TASK else ID_TASK + first
+        self.states = {self.running: RUNNING} if self.running else {}
+        self.stacks = collections.defaultdict(list)  # {task: [(id, begin)]}, the innermost last
+        self._find_open_spans(records)
+
+    def _find_open_spans(self, records):
+        """Add the spans that end without a start in the records. Their begin is None."""
+        start, found = self.running, collections.defaultdict(list)
+        for _, kind, ident, _ in records:
+            if is_task(ident):
+                if kind == BEGIN:
+                    self.running = ident
+            elif kind == BEGIN:
+                self.open(ident, True)
+            elif kind == END and not self.close(ident):
+                found[self.running].insert(0, (ident, None))
+        self.running, self.stacks = start, found
+
+    def open(self, ident, begin):
+        self.stacks[self.running].append((ident, begin))
+
+    def close(self, ident):
+        """Remove the last span with this ID and return (task, begin), or None without one.
+
+        The span can have been opened by another task.
+        """
+        for task in (self.running, *self.stacks):
+            stack = self.stacks.get(task, [])
+            for at in reversed(range(len(stack))):
+                if stack[at][0] == ident:
+                    return task, stack.pop(at)[1]
+        return None
+
+    def task(self, kind, ident, value):
+        """Apply a task record and return the changes as [(task, old state, new state)]."""
+        if kind == BEGIN:
+            previous = value & 0xFF
+            new = [] if previous == NO_TASK else [
+                (ID_TASK + previous, READY if value & STILL_READY else None)]
+            new.append((ident, RUNNING))
+            self.running = ident
+        elif kind == MARK and ident not in self.states:
+            new = [(ident, READY)]
+        elif kind == END and self.states.get(ident) == READY:
+            new = [(ident, None)]
+        else:
+            return []
+        changes = []
+        for task, state in new:
+            changes.append((task, self.states.pop(task, None), state))
+            if state:
+                self.states[task] = state
+        return changes

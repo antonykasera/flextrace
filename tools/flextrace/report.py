@@ -6,16 +6,19 @@
 
 import collections
 
-from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
+from .capture import BEGIN, END, MARK, VALUE
 from .names import Event, lookup
+from .tracker import RUNNING, Tracker, is_interrupt, is_task, split
 
 COUNT = ("Count", "count", "d")
+IDLE = "idle"  # name of the idle task in lower case
 
 
 def analyze(cap):
     """Return the figures of a capture as a dictionary for JSON."""
     segments, start, lost = split(cap)
-    trace = Trace(start)
+    trace = Trace(start, [i for i, e in cap.events.items()
+                          if is_task(i) and e.name.lower() == IDLE])
     for segment in segments:
         trace.add(segment)
     end = segments[-1][-1][0] if segments else start
@@ -45,7 +48,13 @@ def analyze(cap):
               "self_percent": percent(trace.own[ident]),
               "total_percent": percent(trace.total[ident]),
               **stats(trace.times[ident], min_us=0, median_us=50, p99_us=99, max_us=100),
-              **period(BEGIN, ident)} for ident in sorted(trace.total)]
+              **period(BEGIN, ident)} for ident in sorted(trace.total)
+             if not is_task(ident)]
+    tasks = [{**name(ident), "count": count, "self_percent": percent(trace.own[ident]),
+              "total_percent": percent(trace.total[ident]),
+              **stats(trace.times[ident], median_us=50, max_us=100),
+              **stats(trace.waits[ident], wait_median_us=50, wait_p99_us=99, wait_max_us=100)}
+             for ident, count in sorted(trace.runs.items())]
     marks = [{**name(ident), "count": count, **period(MARK, ident)}
              for ident, count in sorted(trace.marks.items())]
     values = []
@@ -59,52 +68,48 @@ def analyze(cap):
     return {**{key: cap.info[key] for key in ("program", "core", "recorded") if key in cap.info},
             "clock_hz": cap.clock, "duration_s": seconds(end - start),
             "missing_s": seconds(end - start - trace.time), "events": trace.events, "lost": lost,
-            "busy_percent": percent(trace.busy), "spans": spans, "marks": marks, "values": values}
-
-
-def split(cap):
-    """Return the records between lost events, the start of the recording and the events lost."""
-    segments, start, lost = [], None, 0
-    new = True
-    for ns, ticks, kind, ident, value in cap.records():
-        if ident != ID_CONTROL:
-            if ns is not None and start is None:
-                start, lost = ticks, 0
-            if new:
-                segments.append([])
-                new = False
-            segments[-1].append((ticks, kind, ident, value))
-        elif kind == MARK:
-            new = True
-            lost += value
-    return segments, start or 0, lost
+            "busy_percent": percent(trace.busy), "tasks": tasks, "spans": spans, "marks": marks,
+            "values": values}
 
 
 class Trace:
     """Sums over the records from the start of the recording, in ticks."""
 
-    def __init__(self, start):
-        self.start = start
+    def __init__(self, start, idle):
+        self.start, self.idle = start, idle
         self.time = self.busy = self.events = 0
-        self.total, self.own, self.marks = (collections.Counter() for _ in range(3))
-        self.times, self.periods, self.values = (collections.defaultdict(list) for _ in range(3))
+        # Tasks and spans share these tables because their IDs differ.
+        self.total, self.own, self.marks, self.runs = (collections.Counter() for _ in range(4))
+        self.times, self.waits, self.periods, self.values = (
+            collections.defaultdict(list) for _ in range(4))
 
     def add(self, records):
         """Add records with no lost events between them."""
-        stack = [(ident, None) for ident in open_spans(records)]
-        starts = {}
+        tracker = Tracker(records)
+        starts, since = {}, {}
         last = max(records[0][0], self.start)
         for ticks, kind, ident, value in records:
             if ticks > last:
-                self.interval([span for span, _ in stack], ticks - last)
+                self.interval(tracker, ticks - last)
                 last = ticks
             live = ticks >= self.start
             self.events += live
+            if is_task(ident):
+                for task, old, new in tracker.task(kind, ident, value):
+                    begin = since.pop(task, None)
+                    if live and begin is not None and new == RUNNING:
+                        self.waits[task].append(ticks - begin)
+                    elif live and begin is not None and old == RUNNING:
+                        self.times[task].append(ticks - begin)
+                    # Preemption leaves a task ready, which does not count as a wait.
+                    if live and (new == RUNNING or kind == MARK):
+                        since[task] = ticks
+                    self.runs[task] += live and new == RUNNING
+                continue
             if kind == BEGIN:
-                stack.append((ident, ticks if live else None))
+                tracker.open(ident, ticks if live else None)
             elif kind == END:
-                at = max(i for i, (span, _) in enumerate(stack) if span == ident)
-                begin = stack.pop(at)[1]
+                begin = tracker.close(ident)[1]
                 if begin is not None:
                     self.times[ident].append(ticks - begin)
             if not live:
@@ -120,28 +125,20 @@ class Trace:
                     self.periods[kind, ident].append(ticks - starts[kind, ident])
                 starts[kind, ident] = ticks
 
-    def interval(self, spans, ticks):
-        """Add the time between two records, with the spans open in it, the innermost last."""
+    def interval(self, tracker, ticks):
         self.time += ticks
-        if spans:
+        task = tracker.running
+        spans = [span for span, _ in tracker.stacks[task]]
+        if spans or task not in (None, *self.idle):
             self.busy += ticks
+        if spans:
             self.own[spans[-1]] += ticks
-        for span in set(spans):
+        if task:
+            self.total[task] += ticks
+            if not any(map(is_interrupt, spans)):
+                self.own[task] += ticks
+        for span in {span for stack in tracker.stacks.values() for span, _ in stack}:
             self.total[span] += ticks
-
-
-def open_spans(records):
-    """Return the spans that end without a start in the records, the innermost last."""
-    depth, spans = collections.Counter(), []
-    for _, kind, ident, _ in records:
-        if kind == BEGIN:
-            depth[ident] += 1
-        elif kind == END:
-            if depth[ident]:
-                depth[ident] -= 1
-            else:
-                spans.append(ident)
-    return spans[::-1]
 
 
 def text(report):
@@ -152,7 +149,12 @@ def text(report):
               + (f", {report['missing_s']:.3f} s missing" if report["missing_s"] else ""),
               f"Events:    {report['events']}, {report['lost']} lost",
               f"Busy:      {number(report['busy_percent'], '.1f', '%')}"]
-    spans = sorted(report["spans"], key=lambda e: -(e["self_percent"] or 0))
+    tasks, spans = (sorted(report[kind], key=lambda e: -(e["self_percent"] or 0))
+                    for kind in ("tasks", "spans"))
+    lines += table("Tasks", tasks, ("Runs", "count", "d"), ("Self %", "self_percent", ".1f"),
+                   ("Total %", "total_percent", ".1f"), ("Median us", "median_us", ".2f"),
+                   ("Max us", "max_us", ".2f"), ("Median wait us", "wait_median_us", ".2f"),
+                   ("Max wait us", "wait_max_us", ".2f"))
     lines += table("Spans", spans, COUNT, ("Self %", "self_percent", ".1f"),
                    ("Total %", "total_percent", ".1f"), ("Min us", "min_us", ".2f"),
                    ("Median us", "median_us", ".2f"), ("P99 us", "p99_us", ".2f"),

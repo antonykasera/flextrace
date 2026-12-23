@@ -13,6 +13,7 @@ from .elf import MAX_VECTORS
 from .errors import ToolError
 
 SECTION = ".ftr_names"
+ID_TASK = 0x3D00  # the task number is added, 0 for tasks without a number
 ID_EXCEPTION = 0x3E00  # the exception number is added
 EXCEPTIONS = {2: "NMI", 3: "HardFault", 4: "MemManage", 5: "BusFault", 6: "UsageFault",
               7: "SecureFault", 11: "SVCall", 12: "DebugMonitor", 14: "PendSV", 15: "SysTick"}
@@ -64,6 +65,8 @@ def lookup(ident, events):
         return events[ident]
     if number in EXCEPTIONS:
         return Event(EXCEPTIONS[number])
+    if ID_TASK <= ident < ID_EXCEPTION:
+        return Event(f"task {ident - ID_TASK}" if ident > ID_TASK else "other tasks")
     return Event(f"IRQ {number - 16}" if 16 <= number < MAX_VECTORS else f"event {ident}")
 
 
@@ -104,9 +107,12 @@ def from_file(path):
 
 def find(text, events):
     """Return the ID of an event given by name or number."""
-    for ident, event in events.items():
-        if event.name == text:
-            return ident
+    found = [ident for ident, event in events.items() if event.name == text]
+    if len(found) > 1:
+        raise ToolError(f'"{text}" is the name of events {", ".join(map(str, found))}. '
+                        "Pass one of the numbers.")
+    if found:
+        return found[0]
     try:
         return int(text, 0)
     except ValueError:
