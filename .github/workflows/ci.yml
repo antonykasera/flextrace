@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compiler version
+        run: ${{ matrix.cc }} --version | head -n 1
+
+      - name: Host tests (ASan + UBSan)
+        run: make host-test HOST_CC=${{ matrix.cc }}
+
+      - name: Script tests
+        run: make tool-test HOST_CC=${{ matrix.cc }}
+
+      - name: CMake project
+        run: make cmake-check
+
+  arm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi doxygen
+
+      - name: Tool versions
+        run: |
+          arm-none-eabi-gcc --version | head -n 1
+          doxygen --version
+
+      - name: Cross-builds for Cortex-M0+, M3, M4, M7 and M33
+        run: make cross
+
+      - name: Lint
+        run: make lint
+
+      - name: API docs
+        run: make docs-check
+
+      - name: Code size
+        run: make size
