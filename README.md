@@ -173,10 +173,12 @@ missing from the recording also fails the check.
 | `busy_percent`, `lost` | The recording, at the top of the file |
 | `self_percent`, `total_percent` | Spans and tasks |
 | `min_us`, `median_us`, `p99_us`, `max_us` | Length of spans. Tasks have `median_us` and `max_us`, for the length of a run. |
-| `wait_median_us`, `wait_p99_us`, `wait_max_us` | Time that tasks wait for the CPU |
+| `wait_median_us`, `wait_p99_us`, `wait_max_us` | Time that tasks wait for the CPU. Mutexes have `wait_max_us`, for the time that tasks wait for the mutex. |
+| `taken`, `failed`, `max_items` | Queues and semaphores |
+| `hold_median_us`, `hold_max_us`, `waits` | Mutexes |
 | `period_min_us`, `period_median_us`, `period_max_us` | Time between the starts of spans, or between marks |
 | `min`, `mean`, `max` | Values |
-| `count` | Number of events, or runs of a task |
+| `count` | Number of events, runs of a task, items added to a queue, or times a mutex was taken |
 
 `count`, `min`, `min_us` and `period_min_us` are lower limits. The others are
 upper limits.
@@ -300,13 +302,13 @@ make trace FREERTOS=<path>
 The report has a table of the tasks:
 
 ```
-Busy:      37.6%
+Busy:      37.8%
 
 Tasks    Runs  Self %  Total %  Median us  Max us  Median wait us  Max wait us
-IDLE     7315    62.4     62.9     883.04  883.04               -            -
-display  1508    12.6     12.7     883.04  883.04           45.25      2311.92
-filter   1875    12.6     12.7     880.00  883.04           12.43        12.43
-control  9991    11.7     11.7     116.96  122.18            4.33         4.33
+IDLE     7332    62.2     62.8     881.01  881.01               -            -
+filter   1873    12.6     12.7     877.06  881.00           13.36        13.36
+display  1494    12.5     12.6     881.01  881.01           46.85      2321.53
+control  9992    11.9     11.9     118.99  125.12            4.35         4.35
 ```
 
 | Figure | Meaning |
@@ -328,6 +330,58 @@ takes 54 more. This was measured with FreeRTOS V11.1.0 under the conditions in
 
 Up to 16 tasks have a name, or the number set with `FTR_TASKS`. The number of a
 deleted task is used again. Other tasks are shown together as `other tasks`.
+
+### Queues, mutexes and notifications
+
+Queues, semaphores, mutexes and task notifications are recorded if
+`FTR_FREERTOS_QUEUES` is 1:
+
+```c
+#define configUSE_TRACE_FACILITY 1
+#define configQUEUE_REGISTRY_SIZE 8
+#define FTR_FREERTOS_QUEUES 1
+#include "ftr_freertos.h"
+```
+
+| Object | Perfetto shows |
+| --- | --- |
+| Queue, semaphore | A counter with the number of items, and an instant when an item is not added because the queue is full |
+| Mutex | A slice while it is held, with the name of the task |
+| Notification | An instant on the track of the task, with the sender in its details |
+| Blocked task | A slice with the reason, such as `waits for samples` |
+
+The names come from `vQueueAddToRegistry` and are cut after 14 characters.
+`configQUEUE_REGISTRY_SIZE` is the number of queues and mutexes that can have a
+name. The others are shown by type and number, such as `mutex 2`.
+
+The report has a table of the queues and semaphores, and one of the mutexes. The
+example gives this output:
+
+```
+Queues   Added  Taken  Failed  Max items
+samples   9992   9992       0          1
+```
+
+| Figure | Meaning |
+| --- | --- |
+| Added, Taken | Number of items added and taken, or times a semaphore was given and taken |
+| Failed | Items that were not added because the queue was full, or times a semaphore was given at its maximum count |
+| Max items | Largest number of items in the queue |
+| Count | Number of times the mutex was taken |
+| Median hold us | Time from taking the mutex until it is given |
+| Waits | Number of times a task was blocked on the mutex |
+| Max wait us | Longest time that a task was blocked on the mutex |
+
+Failed attempts to take an item, reads with `xQueuePeek` and event groups are not
+recorded. Stream buffers appear as the notifications that they send. The
+application must not call `vQueueSetQueueNumber`.
+
+Adding or taking an item takes up to 79 cycles more, and a notification takes 70
+more, measured as above. In the example, the option adds 400 bytes of flash and
+280 bytes of RAM.
+
+Up to 16 queues, semaphores and mutexes are recorded, or the number set with
+`FTR_QUEUES`. The number of a deleted queue is used again.
 
 ### SysTick timestamps
 
@@ -437,6 +491,7 @@ Define these macros for the whole build:
 | `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` |
 | `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
 | `FTR_TASKS` | Number of tasks with a name, 16 by default and at most 254 |
+| `FTR_QUEUES` | Number of queues, semaphores and mutexes that are recorded, 16 by default and at most 255 |
 | `FTR_ASSERT_FAIL(file, line)` | Called when an assertion fails, a trap by default |
 | `FTR_DISABLE_ASSERT` | Compiles the assertions out |
 

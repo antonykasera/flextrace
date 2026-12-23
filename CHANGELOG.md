@@ -1,5 +1,13 @@
 # flextrace changelog
 
+## Unreleased
+
+- With `FTR_FREERTOS_QUEUES` set to 1, `ftr_freertos.h` also records queues, semaphores, mutexes and task notifications. Adding an item to a queue takes 77 cycles more on an STM32F103.
+- Perfetto shows the number of items in a queue, the task that holds a mutex, and what a blocked task waits for.
+- `flextrace report` prints the use of queues and semaphores, and the time that mutexes are held. `--limits` accepts these figures.
+- `FTR_ID_MAX` is now 15359. It was 15615, and programs with a higher event ID must change it.
+- The trace format is now version 4. The `flextrace` command must be updated to record firmware built with this release.
+
 ## v0.3.0 (2026-12-23)
 
 - `ftr_freertos.h` records the task switches of FreeRTOS. Perfetto shows when a task runs and when it waits for the CPU.
