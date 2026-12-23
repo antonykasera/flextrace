@@ -1,6 +1,6 @@
 /**
  * @file ftr_port.h
- * @brief Interrupt masking, memory barrier and cycle counter
+ * @brief Interrupt masking, memory barrier and time source
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -34,11 +34,24 @@ FTR_INLINE void ftr_barrier(void) { __asm volatile("" ::: "memory"); }
 
 #endif
 
-#if !defined(FTR_CUSTOM_TIME) &&                                               \
-    (defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) ||                  \
-     defined(__ARM_ARCH_8M_MAIN__) || defined(__ARM_ARCH_8_1M_MAIN__))
-
 #define FTR_REG(addr) (*(volatile uint32_t *)(addr))
+
+#if defined(FTR_CUSTOM_TIME) || !defined(__arm__)
+
+FTR_INLINE void ftr_clock_start(void) {}
+FTR_INLINE void ftr_clock_tick(void) {}
+FTR_INLINE uint32_t ftr_now(void) { return ftr_time(); }
+
+#elif defined(FTR_SYSTICK_TIME) || defined(__ARM_ARCH_6M__) ||                 \
+    defined(__ARM_ARCH_8M_BASE__)
+
+#include "ftr_systick.h"
+
+FTR_INLINE void ftr_clock_start(void) {}
+FTR_INLINE void ftr_clock_tick(void) { ftr_systick_tick(); }
+FTR_INLINE uint32_t ftr_now(void) { return ftr_systick_now(); }
+
+#else
 
 FTR_INLINE void ftr_clock_start(void) {
   FTR_REG(0xE000EDFCU) |= 1UL << 24; /* DEMCR.TRCENA */
@@ -48,12 +61,8 @@ FTR_INLINE void ftr_clock_start(void) {
   FTR_REG(0xE0001000U) |= 1U; /* DWT_CTRL.CYCCNTENA */
 }
 
+FTR_INLINE void ftr_clock_tick(void) {}
 FTR_INLINE uint32_t ftr_now(void) { return FTR_REG(0xE0001004U); }
-
-#else
-
-FTR_INLINE void ftr_clock_start(void) {}
-FTR_INLINE uint32_t ftr_now(void) { return ftr_time(); }
 
 #endif
 

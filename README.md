@@ -113,8 +113,16 @@ name.
 
 | Core | Source |
 | --- | --- |
-| Cortex-M3, M4, M7, M33 | DWT cycle counter, started by `ftr_init` |
-| Cortex-M0, M0+, M23 | `uint32_t ftr_time(void)`, defined by the application |
+| Cortex-M3, M4, M7, M33, M55 | DWT cycle counter, started by `ftr_init` |
+| Cortex-M0, M0+, M23 | SysTick |
+
+With SysTick, the application calls `ftr_tick()` as the first statement of its
+`SysTick_Handler`. `clock_hz` is the frequency at which SysTick counts. If
+interrupts are masked for longer than a SysTick period, the timestamps fall
+behind by the missed periods.
+
+`FTR_CUSTOM_TIME` selects a function of the application, `uint32_t
+ftr_time(void)`, for projects that stop SysTick.
 
 The converter unwraps the 32-bit timestamps. Two consecutive events must be less
 than 2^32 ticks apart, which is 59 seconds at 72 MHz. A longer gap appears
@@ -141,7 +149,8 @@ Define these macros for the whole build:
 | Macro | Effect |
 | --- | --- |
 | `FTR_DISABLE` | Compiles the trace calls out |
-| `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` on all cores |
+| `FTR_SYSTICK_TIME` | Takes timestamps from SysTick on cores with a DWT counter |
+| `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` |
 | `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
 | `FTR_ASSERT_FAIL(file, line)` | Called when an assertion fails, a trap by default |
 | `FTR_DISABLE_ASSERT` | Compiles the assertions out |

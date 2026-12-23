@@ -124,7 +124,7 @@ extern "C" {
  * @param size     bytes, a power of two from 32 to 2^30; holds size / 8 - 1
  *                 events
  * @param clock_hz frequency of the timestamps, above 0; the CPU clock with the
- *                 DWT counter
+ *                 DWT counter, the SysTick clock with SysTick
  */
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
 
@@ -133,9 +133,15 @@ void ftr_write(uint32_t event);
 /** @endcond */
 
 /**
- * Supplied by the application on Armv6-M and Armv8-M Baseline, which have no
- * cycle counter, and on other cores with `FTR_CUSTOM_TIME` defined. It returns
- * a count that rises at a fixed rate and wraps at 2^32, and it runs with
+ * Count a SysTick interrupt. Called first in `SysTick_Handler` when timestamps
+ * come from SysTick, which is the source on Armv6-M and Armv8-M Baseline, or
+ * with `FTR_SYSTICK_TIME` defined. It has no effect with other sources.
+ */
+void ftr_tick(void);
+
+/**
+ * Supplied by the application when `FTR_CUSTOM_TIME` is defined. It returns a
+ * count that rises at a fixed rate and wraps at 2^32, and it runs with
  * interrupts masked.
  */
 uint32_t ftr_time(void);
@@ -147,6 +153,8 @@ FTR_INLINE void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   (void)size;
   (void)clock_hz;
 }
+
+FTR_INLINE void ftr_tick(void) {}
 
 FTR_INLINE void ftr_write(uint32_t event) { (void)event; }
 

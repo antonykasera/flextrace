@@ -57,6 +57,8 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   ftr_unlock(key);
 }
 
+void ftr_tick(void) { ftr_clock_tick(); }
+
 static uint32_t put(uint32_t wr, uint32_t time, uint32_t event) {
   uint32_t *e = &ftr_rtt.up.buf[wr / 4U];
   e[0] = time;

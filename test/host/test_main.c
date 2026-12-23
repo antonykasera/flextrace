@@ -31,6 +31,10 @@ void test_lost(void);
 void test_lost_saturates(void);
 void test_partial_read(void);
 void test_asserts(void);
+void test_systick_pending(void);
+void test_systick_reload_between_reads(void);
+void test_systick_before_tick(void);
+void test_systick_long_gap(void);
 
 int main(void) {
   TEST_RUN(test_before_init);
@@ -41,6 +45,10 @@ int main(void) {
   TEST_RUN(test_lost_saturates);
   TEST_RUN(test_partial_read);
   TEST_RUN(test_asserts);
+  TEST_RUN(test_systick_pending);
+  TEST_RUN(test_systick_reload_between_reads);
+  TEST_RUN(test_systick_before_tick);
+  TEST_RUN(test_systick_long_gap);
   printf("\n%u tests, %u failed, %u checks failed\n", tests_run, tests_failed,
          checks_failed);
   return tests_failed == 0U ? 0 : 1;

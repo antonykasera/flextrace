@@ -68,6 +68,7 @@ lint:
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_DISABLE $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_CUSTOM_TIME $(LIB_SRCS)
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_SYSTICK_TIME $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_SECTION='".trace"' $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_DISABLE_ASSERT $(LIB_SRCS)
 	@for h in $(LIB_HDRS); do \
