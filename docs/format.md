@@ -20,7 +20,9 @@ little-endian 32-bit words.
 | IDs | Use |
 | --- | --- |
 | 0x0000 to 0x3CFF | Application events |
-| 0x3D00 to 0x3FFE | Reserved |
+| 0x3D00 to 0x3DFF | Reserved |
+| 0x3E00 to 0x3FEF | Interrupts, 0x3E00 plus the exception number |
+| 0x3FF0 to 0x3FFE | Reserved |
 | 0x3FFF | Control records |
 
 A control record of kind 0 reports lost events. Its value is the number of

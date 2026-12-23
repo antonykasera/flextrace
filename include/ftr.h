@@ -46,6 +46,7 @@ extern "C" {
   } while (0)
 #endif
 
+#define FTR_ID_EXCEPTION 0x3E00U /* the exception number is added */
 #define FTR_ID_CONTROL 0x3FFFU
 #define FTR_KIND_MARK 0U
 #define FTR_KIND_BEGIN 1U
@@ -154,6 +155,14 @@ FTR_INLINE void ftr_event(uint32_t kind, uint32_t id, uint16_t value) {
   FTR_ASSERT(id <= FTR_ID_MAX);
   ftr_write((kind << 30) | (id << 16) | value);
 }
+
+FTR_INLINE void ftr_isr_event(uint32_t kind) {
+  uint32_t exception = 0U;
+#if defined(__arm__) && !defined(FTR_DISABLE)
+  __asm volatile("mrs %0, ipsr" : "=r"(exception));
+#endif
+  ftr_write((kind << 30 | FTR_ID_EXCEPTION << 16) + (exception << 16));
+}
 /** @endcond */
 
 /** Record a point in time. */
@@ -169,6 +178,15 @@ FTR_INLINE void ftr_end(uint32_t id) { ftr_event(FTR_KIND_END, id, 0U); }
 FTR_INLINE void ftr_value(uint32_t id, int16_t value) {
   ftr_event(FTR_KIND_VALUE, id, (uint16_t)value);
 }
+
+/**
+ * Open a span for the running interrupt handler. The span is shown under the
+ * name of the handler.
+ */
+FTR_INLINE void ftr_isr_enter(void) { ftr_isr_event(FTR_KIND_BEGIN); }
+
+/** Close the span opened by `ftr_isr_enter` in the same handler. */
+FTR_INLINE void ftr_isr_exit(void) { ftr_isr_event(FTR_KIND_END); }
 
 #ifdef __cplusplus
 }
