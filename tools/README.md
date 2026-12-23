@@ -15,6 +15,7 @@ flextrace record firmware.elf -t 2 --open
 | --- | --- |
 | `flextrace record` | Records events through OpenOCD to a capture file |
 | `flextrace convert` | Converts a capture to Chrome trace JSON for Perfetto |
+| `flextrace report` | Prints the CPU load, the times of the spans and the ranges of the values |
 | `flextrace info` | Lists the event names in a program, or the events in a capture |
 
 The command needs Python 3.11 or later. Recording needs

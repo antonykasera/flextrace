@@ -11,7 +11,7 @@ import math
 import os
 import sys
 
-from . import __version__, capture, chrome, names, openocd, perfetto, record
+from . import __version__, capture, chrome, names, openocd, perfetto, record, report
 from .elf import Elf
 from .errors import ToolError
 
@@ -117,7 +117,7 @@ def program_info(elf):
     if events:
         print(f"\n{'ID':>5}  Name")
     for ident, event in sorted(events.items()):
-        print(f"{ident:>5}  {label(event)}")
+        print(f"{ident:>5}  {event.label()}")
 
 
 def capture_info(cap):
@@ -141,11 +141,21 @@ def capture_info(cap):
         print(f"\n{'ID':>5}  {'Events':>9}  Name")
     for ident in sorted(cap.events.keys() | counts.keys()):
         event = cap.events.get(ident)
-        print(f"{ident:>5}  {counts[ident]:>9}  {label(event) if event else '-'}")
+        print(f"{ident:>5}  {counts[ident]:>9}  {event.label() if event else '-'}")
 
 
-def label(event):
-    return f"{event.name} [{event.unit}]" if event.unit else event.name
+def cmd_report(args):
+    print(report.text(report.analyze(load(args))))
+
+
+def capture_arguments(p):
+    p.add_argument("capture", help="a .ftr file, or the bytes read from the RTT buffer")
+    p.add_argument("--clock", type=positive, metavar="HZ",
+                   help="frequency of the timestamps, needed for raw bytes")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--elf", metavar="FILE", help="take the event names from this program")
+    group.add_argument("--names", metavar="FILE",
+                       help="take the event names from a text file, one ID and name per line")
 
 
 def parser():
@@ -180,19 +190,19 @@ def parser():
 
     text = "Convert a capture to Chrome trace JSON, which ui.perfetto.dev opens."
     p = sub.add_parser("convert", help="convert a capture for Perfetto", description=text)
-    p.add_argument("capture", help="a .ftr file, or the bytes read from the RTT buffer")
-    p.add_argument("--clock", type=positive, metavar="HZ",
-                   help="frequency of the timestamps, needed for raw bytes")
-    group = p.add_mutually_exclusive_group()
-    group.add_argument("--elf", metavar="FILE", help="take the event names from this program")
-    group.add_argument("--names", metavar="FILE",
-                       help="take the event names from a text file, one ID and name per line")
+    capture_arguments(p)
     p.add_argument("-o", "--output", metavar="FILE",
                    help="output file, or - for standard output "
                         "(default: the capture's name with .json)")
     p.add_argument("--open", action="store_true",
                    help="open the trace in Perfetto")
     p.set_defaults(run=cmd_convert)
+
+    text = "Print the CPU load, the times of the spans and the ranges of the values in a capture."
+    p = sub.add_parser("report", help="print the times and the CPU load in a capture",
+                       description=text)
+    capture_arguments(p)
+    p.set_defaults(run=cmd_report)
 
     text = "Print the settings and the event names of a program or a capture."
     p = sub.add_parser("info", help="describe a program or a capture", description=text)

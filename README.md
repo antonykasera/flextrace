@@ -93,6 +93,51 @@ recording as a JSON file for Perfetto:
 flextrace convert trace.ftr -o trace.json
 ```
 
+## Reports
+
+`flextrace report` prints the CPU load and the times in a recording. The program
+in `examples/bluepill` gives this output:
+
+```
+$ flextrace report trace.ftr
+Program:   bluepill.elf
+Core:      Cortex-M3
+Recorded:  2026-12-23T16:44:00+03:00
+Duration:  10.001 s
+Events:    27014, 0 lost
+Busy:      25.9%
+
+Spans   Count  Self %  Total %   Min us  Median us   P99 us   Max us
+filter   1000    15.2     15.3  1527.12    1527.12  1527.25  1527.25
+draw     1000     9.6      9.7     8.38     964.88  1884.25  1921.75
+tick    10002     0.9      0.9     8.75       8.75     8.75     8.75
+frame    1000     0.2     25.2  1559.50    2516.00  3435.50  3473.00
+
+Time between starts  Count     Min us  Median us      Max us
+filter                1000    9999.75   10000.00    10000.25
+draw                  1000    9999.62   10000.00    10000.38
+tick                 10002     997.88    1000.00     1002.12
+frame                 1000    9999.75   10000.00    10000.25
+peak                    10  999999.62  999999.62  1000000.38
+
+Values    Count  Min  Mean  Max
+load [%]   1000    0    25   50
+```
+
+| Figure | Meaning |
+| --- | --- |
+| Busy | Share of the recording in which a span is open |
+| Count | Spans that start and end in the recording, or number of events |
+| Self % | Share of the recording spent in a span, without the spans and interrupts inside it |
+| Total % | Share of the recording in which the span is open |
+| P99 us | Time that 99% of the spans do not exceed |
+
+`Busy` is the CPU load if all the work runs in spans and the idle loop is outside
+them. When events are lost, the gap is left out of the shares and the times.
+
+The shares assume that spans nest. With an RTOS, a task switch inside a span
+makes them wrong.
+
 ## API
 
 | Function | Records | Perfetto shows |

@@ -1,5 +1,9 @@
 # flextrace changelog
 
+## Unreleased
+
+- `flextrace report` prints the CPU load, the times of the spans and the ranges of the values in a capture.
+
 ## v0.1.1 (2026-12-23)
 
 - The duration in `flextrace info` starts at the first event of the recording. It used to start at the oldest event in the buffer.

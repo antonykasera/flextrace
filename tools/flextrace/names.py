@@ -18,6 +18,9 @@ class Event(NamedTuple):
     unit: str = ""
     scale: float = 1.0
 
+    def label(self):
+        return f"{self.name} [{self.unit}]" if self.unit else self.name
+
 
 def from_elf(elf):
     """Return {id: Event} from the FTR_NAME and FTR_COUNTER macros in a program."""
