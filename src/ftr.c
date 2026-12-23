@@ -16,6 +16,7 @@
 
 #define EVENT_SIZE 8U
 #define EVENT_LOST ((FTR_KIND_MARK << 30) | (FTR_ID_CONTROL << 16))
+#define EVENT_START ((FTR_KIND_BEGIN << 30) | (FTR_ID_CONTROL << 16))
 #define EVENT_UPPER ((FTR_KIND_VALUE << 30) | (FTR_ID_CONTROL << 16))
 
 #if defined(__arm__)
@@ -25,7 +26,6 @@ _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 FTR_PROBE_DATA FTR_Rtt ftr_rtt;
 FTR_PROBE_DATA FTR_Info ftr_info;
 
-static uint32_t mask; /* size - 1, or 0 (no room) before ftr_init */
 static uint32_t lost;
 
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
@@ -41,11 +41,11 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   ftr_rtt.up.name = "flextrace";
   ftr_rtt.up.buf = buf;
   ftr_rtt.up.size = (uint32_t)size;
-  mask = (uint32_t)size - 1U;
   lost = 0U;
   ftr_info.magic = FTR_INFO_MAGIC;
   ftr_info.format = FTR_FORMAT;
   ftr_info.clock_hz = clock_hz;
+  ftr_info.mask = (uint32_t)size - 1U;
   ftr_barrier();
   memcpy(ftr_rtt.id, "SEGGER RTT", 10U);
   ftr_unlock(key);
@@ -53,31 +53,35 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
 
 void ftr_tick(void) { ftr_clock_tick(); }
 
-static uint32_t put(uint32_t wr, uint32_t time, uint32_t event) {
+static uint32_t put(uint32_t mask, uint32_t wr, uint32_t time, uint32_t event) {
   uint32_t *e = &ftr_rtt.up.buf[wr / 4U];
+  uint32_t next = (wr + EVENT_SIZE) & mask;
   e[0] = time;
   e[1] = event;
-  return (wr + EVENT_SIZE) & mask;
+  return next;
 }
 
 /* upper is the first record of a 32-bit sample, and 0 for other events */
 FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
-  uint32_t extra = upper != 0U ? EVENT_SIZE : 0U;
   uint32_t key = ftr_lock();
+  uint32_t mask = ftr_info.mask;
   uint32_t wr = ftr_rtt.up.wr;
+  uint32_t extra = upper != 0U ? EVENT_SIZE : 0U;
   uint32_t room = (ftr_rtt.up.rd - wr - 1U) & mask;
   if (room < (lost != 0U ? 2U * EVENT_SIZE : EVENT_SIZE) + extra) {
-    lost += lost != UINT32_MAX;
+    if (mask != 0U) {
+      lost += lost != UINT32_MAX;
+    }
   } else {
     uint32_t now = ftr_now();
     if (lost != 0U) {
-      wr = put(wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
+      wr = put(mask, wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
       lost = 0U;
     }
     if (upper != 0U) {
-      wr = put(wr, now, upper);
+      wr = put(mask, wr, now, upper);
     }
-    wr = put(wr, now, event);
+    wr = put(mask, wr, now, event);
     ftr_barrier(); /* the event must be in RAM before the offset */
     ftr_rtt.up.wr = wr;
   }
@@ -88,6 +92,17 @@ void ftr_write(uint32_t event) { write_event(0U, event); }
 
 void ftr_write32(uint32_t event, uint32_t value) {
   write_event(EVENT_UPPER | (value >> 16), event | (value & 0xFFFFU));
+}
+
+void ftr_stop(void) { ftr_info.mask = 0U; }
+
+void ftr_start(void) {
+  uint32_t key = ftr_lock();
+  if (ftr_info.mask == 0U && ftr_rtt.up.size != 0U) {
+    ftr_info.mask = ftr_rtt.up.size - 1U;
+    ftr_write(EVENT_START);
+  }
+  ftr_unlock(key);
 }
 
 #endif

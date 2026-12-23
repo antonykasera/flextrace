@@ -118,6 +118,15 @@ extern "C" {
  */
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
 
+/**
+ * Stop the trace. Events are discarded until `ftr_start`. Can be called from
+ * all handlers, including NMI and HardFault.
+ */
+void ftr_stop(void);
+
+/** Continue a trace after `ftr_stop`. The events in the buffer are kept. */
+void ftr_start(void);
+
 /** @cond */
 void ftr_write(uint32_t event);
 void ftr_write32(uint32_t event, uint32_t value);
@@ -144,6 +153,10 @@ FTR_INLINE void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   (void)size;
   (void)clock_hz;
 }
+
+FTR_INLINE void ftr_stop(void) {}
+
+FTR_INLINE void ftr_start(void) {}
 
 FTR_INLINE void ftr_tick(void) {}
 

@@ -42,6 +42,7 @@ static size_t drain(Event *out, size_t max) {
 }
 
 void test_before_init(void) {
+  ftr_start();
   ftr_mark(1);
   ASSERT_EQ(ftr_rtt.up.wr, 0);
   ASSERT_EQ(ftr_rtt.id[0], 0);
@@ -202,6 +203,42 @@ void test_lost_saturates(void) {
   ftr_mark(2);
   ASSERT_EQ(drain(e, 4), 2);
   ASSERT_EQ(e[0].event, event(0, 0x3FFF, 0xFFFF));
+}
+
+void test_stop(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring, CLOCK);
+  clock_now = 5;
+  ftr_mark(1);
+  ftr_stop();
+  ASSERT_EQ(ftr_info.mask, 0);
+  ftr_mark(2);
+  ftr_value32(3, 1);
+  ftr_start();
+  ASSERT_EQ(ftr_info.mask, 31);
+  ftr_start();
+  ftr_mark(4);
+  ASSERT_EQ(drain(e, 4), 3);
+  ASSERT_EQ(e[0].event, event(0, 1, 0));
+  ASSERT_EQ(e[1].time, 5);
+  ASSERT_EQ(e[1].event, event(1, 0x3FFF, 0));
+  ASSERT_EQ(e[2].event, event(0, 4, 0));
+}
+
+void test_stop_with_a_full_buffer(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring, CLOCK);
+  for (uint32_t i = 0; i < 5U; i++) {
+    ftr_mark(i);
+  }
+  ftr_stop();
+  ftr_mark(5);
+  ftr_start();
+  ASSERT_EQ(drain(e, 4), 3);
+  ftr_mark(6);
+  ASSERT_EQ(drain(e, 4), 2);
+  ASSERT_EQ(e[0].event, event(0, 0x3FFF, 3));
+  ASSERT_EQ(e[1].event, event(0, 6, 0));
 }
 
 void test_partial_read(void) {

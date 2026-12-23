@@ -97,7 +97,7 @@ class Trace:
         self.queues, self.items = set(), {}
 
     def add(self, records):
-        """Add records with no lost events between them."""
+        """Add records without a gap between them."""
         tracker = Tracker(records)
         starts, since, blocked, held = {}, {}, {}, {}
         last = max(records[0][0], self.start)

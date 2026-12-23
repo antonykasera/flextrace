@@ -16,6 +16,8 @@ int main(void) {
   static uint32_t buf[64];
   ftr_init(buf, sizeof buf, 72000000U);
   ftr_tick();
+  ftr_stop();
+  ftr_start();
   ftr_isr_enter();
   ftr_isr_exit();
   ftr_begin(WORK);

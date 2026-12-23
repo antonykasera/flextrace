@@ -34,7 +34,10 @@ A 32-bit sample takes two consecutive records with the same timestamp. The first
 is a control record of kind 3 with the upper 16 bits. The second is a value
 record with the ID and the lower 16 bits.
 
-Control records of kinds 1 and 2 are reserved. The converter skips them.
+A control record of kind 1 with the value 0 marks the point where the trace
+continues after it was stopped.
+
+Control records of kind 2 are reserved. The converter skips them.
 
 ## Tasks
 
@@ -107,7 +110,7 @@ buffer stays free, as RTT requires. The buffer holds `size / 8 - 1` records.
 
 ## Trace settings
 
-The global symbol `ftr_info` holds three little-endian 32-bit words. `ftr_init`
+The global symbol `ftr_info` holds four little-endian 32-bit words. `ftr_init`
 writes them before the RTT control block becomes valid.
 
 | Word | Content |
@@ -115,6 +118,7 @@ writes them before the RTT control block becomes valid.
 | 0 | `FTRI` in ASCII |
 | 1 | Format version, 4. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
 | 2 | Frequency of the timestamps in Hz |
+| 3 | Size of the buffer minus 1, or 0 while the trace is stopped. A debugger can write 0 to stop the trace. |
 
 ## Task names
 

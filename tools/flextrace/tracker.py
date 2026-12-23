@@ -36,7 +36,7 @@ def is_interrupt(ident):
 
 
 def split(cap):
-    """Return the records between lost events, the start of the recording and the events lost."""
+    """Return the records between gaps, the start of the recording and the events lost."""
     segments, start, lost = [], None, 0
     new = True
     for ns, ticks, kind, ident, value in cap.records():
@@ -47,14 +47,14 @@ def split(cap):
                 segments.append([])
                 new = False
             segments[-1].append((ticks, kind, ident, value))
-        elif kind == MARK:
+        elif kind in (MARK, BEGIN):
             new = True
             lost += value
     return segments, start or 0, lost
 
 
 class Tracker:
-    """Follows the states of the tasks and the open spans through records without lost events.
+    """Follows the states of the tasks and the open spans through records without a gap.
 
     A program without an RTOS has one stack of spans, under the task None.
     """

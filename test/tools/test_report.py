@@ -95,6 +95,12 @@ class Report(unittest.TestCase):
                       record(1, (100, MARK, 4), (200, MARK, 4)))
         self.assertEqual((got["lost"], got["events"], got["missing_s"]), (0, 2, 0))
 
+    def test_stopped_trace(self):
+        got = analyze(record(None, (0, BEGIN, 1), (10, END, 1), (60, BEGIN, ID_CONTROL),
+                             (60, BEGIN, 1), (70, MARK, 4)))
+        self.assertEqual((got["lost"], got["events"], got["missing_s"]), (0, 4, 50e-6))
+        self.assertEqual(spans(got, "count", "total_percent"), {1: (1, 100)})
+
     def test_unknown_control_event(self):
         got = analyze(record(0, (0, BEGIN, 1), (5, VALUE, ID_CONTROL, 7), (10, END, 1)))
         self.assertEqual((got["lost"], got["events"]), (0, 2))

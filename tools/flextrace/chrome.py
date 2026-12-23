@@ -74,10 +74,10 @@ def convert(capture):
             emit("i", ID_CONTROL, us, name="recording started", s="t")
         buffered = ns is None
         if ident == ID_CONTROL:
-            if kind != MARK:
+            if kind not in (MARK, BEGIN):
                 continue
             if tracker:
-                # the ends of open spans may be among the lost events
+                # the ends of open spans may be in the gap
                 for task, stack in tracker.stacks.items():
                     for span, begin in reversed(stack):
                         if begin:
@@ -87,7 +87,10 @@ def convert(capture):
                 for mutex, holder in held.items():
                     emit("E", mutex, last_us, name=holder)
                 tracker, held = None, {}
-            emit("i", ident, us, name="events lost", s="t", args={"count": value})
+            if kind == MARK:
+                emit("i", ident, us, name="events lost", s="t", args={"count": value})
+            else:
+                emit("i", ident, us, name="trace restarted", s="t")
             last_us = us
             continue
         if tracker is None:

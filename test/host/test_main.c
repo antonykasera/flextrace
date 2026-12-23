@@ -34,6 +34,8 @@ void test_isr(void);
 void test_wrap(void);
 void test_lost(void);
 void test_lost_saturates(void);
+void test_stop(void);
+void test_stop_with_a_full_buffer(void);
 void test_partial_read(void);
 void test_asserts(void);
 void test_systick_pending(void);
@@ -59,6 +61,8 @@ int main(void) {
   TEST_RUN(test_wrap);
   TEST_RUN(test_lost);
   TEST_RUN(test_lost_saturates);
+  TEST_RUN(test_stop);
+  TEST_RUN(test_stop_with_a_full_buffer);
   TEST_RUN(test_partial_read);
   TEST_RUN(test_asserts);
   TEST_RUN(test_systick_pending);

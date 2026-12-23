@@ -99,9 +99,16 @@ class Convert(unittest.TestCase):
                          [("events lost", "t", {"count": 4})])
 
     def test_reserved_control_records(self):
-        data = pack((0, fd.BEGIN, 1, 0), (5, fd.BEGIN, fd.ID_CONTROL, 9),
+        data = pack((0, fd.BEGIN, 1, 0), (5, fd.END, fd.ID_CONTROL, 9),
                     (8, fd.END, 1, 0))
         self.assertEqual(rows(convert(data, 1e6)), [("B", 1, 0), ("E", 1, 8)])
+
+    def test_restart_closes_spans(self):
+        trace = convert(pack((0, fd.BEGIN, 1, 0), (5, fd.MARK, 2, 0), (90, fd.BEGIN, fd.ID_CONTROL, 0),
+                             (95, fd.END, 1, 0)), 1e6)
+        self.assertEqual(rows(trace), [("B", 1, 0), ("i", 2, 5), ("E", 1, 5),
+                                       ("i", fd.ID_CONTROL, 90)])
+        self.assertEqual(trace["traceEvents"][-1]["name"], "trace restarted")
 
     def test_end_without_begin(self):
         self.assertEqual(rows(convert(pack((0, fd.END, 1, 0)), 1e6)), [])
