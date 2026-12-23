@@ -108,6 +108,9 @@ the global symbol `ftr_rtt`. The firmware moves the write offset after a whole
 record is in RAM, and a debugger can read a record in parts. One byte of the
 buffer stays free, as RTT requires. The buffer holds `size / 8 - 1` records.
 
+With `FTR_KEEP_LATEST`, the firmware also moves the read offset, which points to
+the oldest record. A debugger reads the buffer while the trace is stopped.
+
 ## Trace settings
 
 The global symbol `ftr_info` holds four little-endian 32-bit words. `ftr_init`
@@ -116,7 +119,7 @@ writes them before the RTT control block becomes valid.
 | Word | Content |
 | --- | --- |
 | 0 | `FTRI` in ASCII |
-| 1 | Format version, 4. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
+| 1 | Format version, 4, or 5 with `FTR_KEEP_LATEST`. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
 | 2 | Frequency of the timestamps in Hz |
 | 3 | Size of the buffer minus 1, or 0 while the trace is stopped. A debugger can write 0 to stop the trace. |
 

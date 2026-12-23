@@ -26,7 +26,9 @@ _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 FTR_PROBE_DATA FTR_Rtt ftr_rtt;
 FTR_PROBE_DATA FTR_Info ftr_info;
 
+#ifndef FTR_KEEP_LATEST
 static uint32_t lost;
+#endif
 
 void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   FTR_ASSERT(buf != NULL);
@@ -41,7 +43,9 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   ftr_rtt.up.name = "flextrace";
   ftr_rtt.up.buf = buf;
   ftr_rtt.up.size = (uint32_t)size;
+#ifndef FTR_KEEP_LATEST
   lost = 0U;
+#endif
   ftr_info.magic = FTR_INFO_MAGIC;
   ftr_info.format = FTR_FORMAT;
   ftr_info.clock_hz = clock_hz;
@@ -56,6 +60,11 @@ void ftr_tick(void) { ftr_clock_tick(); }
 static uint32_t put(uint32_t mask, uint32_t wr, uint32_t time, uint32_t event) {
   uint32_t *e = &ftr_rtt.up.buf[wr / 4U];
   uint32_t next = (wr + EVENT_SIZE) & mask;
+#ifdef FTR_KEEP_LATEST
+  if (next == ftr_rtt.up.rd) {
+    ftr_rtt.up.rd = (next + EVENT_SIZE) & mask;
+  }
+#endif
   e[0] = time;
   e[1] = event;
   return next;
@@ -66,6 +75,10 @@ FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
   uint32_t key = ftr_lock();
   uint32_t mask = ftr_info.mask;
   uint32_t wr = ftr_rtt.up.wr;
+#ifdef FTR_KEEP_LATEST
+  if (mask != 0U) {
+    uint32_t now = ftr_now();
+#else
   uint32_t extra = upper != 0U ? EVENT_SIZE : 0U;
   uint32_t room = (ftr_rtt.up.rd - wr - 1U) & mask;
   if (room < (lost != 0U ? 2U * EVENT_SIZE : EVENT_SIZE) + extra) {
@@ -78,6 +91,7 @@ FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
       wr = put(mask, wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
       lost = 0U;
     }
+#endif
     if (upper != 0U) {
       wr = put(mask, wr, now, upper);
     }

@@ -36,7 +36,11 @@ typedef struct {
 } FTR_Rtt;
 
 #define FTR_INFO_MAGIC 0x49525446U /* "FTRI" */
+#ifdef FTR_KEEP_LATEST
+#define FTR_FORMAT 5U
+#else
 #define FTR_FORMAT 4U
+#endif
 
 typedef struct {
   uint32_t magic;

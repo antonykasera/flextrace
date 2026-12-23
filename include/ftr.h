@@ -112,7 +112,8 @@ extern "C" {
  *
  * @param buf      must stay valid while tracing
  * @param size     bytes, a power of two from 32 to 2^30; holds size / 8 - 1
- *                 events
+ *                 events, and later events are dropped, or replace the oldest
+ *                 ones if `FTR_KEEP_LATEST` is defined
  * @param clock_hz frequency of the timestamps, above 0; the CPU clock with the
  *                 DWT counter, the SysTick clock with SysTick
  */
