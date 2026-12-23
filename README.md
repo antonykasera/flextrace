@@ -4,7 +4,7 @@
 
 Event tracing for Cortex-M microcontrollers. The firmware records timestamped
 8-byte events in a RAM buffer, a debug probe reads them over SEGGER RTT while
-the core runs, and a Python script converts them to a timeline for
+the core runs, and the `flextrace` command converts them to a timeline for
 [Perfetto](https://ui.perfetto.dev). Written in C11 with no allocation.
 
 ## Example
@@ -53,7 +53,7 @@ capture until Ctrl-C and convert the result:
 
 ```sh
 nc localhost 9090 > trace.bin
-python3 tools/ftr_decode.py trace.bin --clock 72e6 --names names.txt -o trace.json
+python3 tools/flextrace convert trace.bin --clock 72e6 --names names.txt -o trace.json
 ```
 
 `names.txt` gives the event IDs their names:
@@ -86,8 +86,8 @@ The functions can be called from thread mode and from interrupts, except NMI
 and HardFault. They mask interrupts while they write an event.
 
 When the buffer is full, new events are dropped. The next event that fits is
-preceded by a record of how many were lost, and the script marks the gap on the
-timeline. The record format is in [docs/format.md](docs/format.md).
+preceded by a record of how many were lost, and the converter marks the gap on
+the timeline. The record format is in [docs/format.md](docs/format.md).
 
 ## Timestamps
 
@@ -96,7 +96,7 @@ timeline. The record format is in [docs/format.md](docs/format.md).
 | Cortex-M3, M4, M7, M33 | DWT cycle counter, started by `ftr_init` |
 | Cortex-M0, M0+, M23 | `uint32_t ftr_time(void)`, defined by the application |
 
-The script unwraps the 32-bit timestamps. Two consecutive events must be less
+The converter unwraps the 32-bit timestamps. Two consecutive events must be less
 than 2^32 ticks apart, which is 59 seconds at 72 MHz. A longer gap appears
 shorter on the timeline. The DWT counter stops while the core sleeps in WFI on
 some devices.
@@ -145,13 +145,13 @@ add_subdirectory(lib/flextrace)
 target_link_libraries(app PRIVATE flextrace::flextrace)
 ```
 
-The library needs a GCC or clang compiler. The script needs Python 3.8 or
-later and has no other dependencies.
+The library needs a GCC or clang compiler. The `flextrace` command needs Python
+3.11 or later and has no other dependencies.
 
 ## Testing
 
 ```sh
-make               # host tests, script tests, cross-builds, lint
+make               # host tests, command tests, cross-builds, lint
 make docs-check    # Doxygen, output in build/doxygen/html
 make cmake-check   # a CMake project that links the library
 ```

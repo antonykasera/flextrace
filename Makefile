@@ -39,7 +39,7 @@ host-test: $(HOST_BUILD)/test_runner
 	./$<
 
 tool-test: $(HOST_BUILD)/stream
-	FTR_STREAM=$(abspath $<) $(PYTHON) -B test/tools/test_decode.py
+	FTR_STREAM=$(abspath $<) $(PYTHON) -B test/tools/test_convert.py
 
 CPUS       = m0plus m3 m4 m7 m33
 CPU_m0plus = -mcpu=cortex-m0plus -mfloat-abi=soft
@@ -88,7 +88,7 @@ cmake-check:
 help:
 	@echo "make [check]      host-test, tool-test, cross, lint"
 	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang for the other compiler)"
-	@echo "make tool-test    tests of tools/ftr_decode.py"
+	@echo "make tool-test    tests of the flextrace command"
 	@echo "make cross        -Werror builds for Cortex-M0+, M3, M4, M7 and M33"
 	@echo "make size         flash and RAM per core"
 	@echo "make lint         -Wpedantic, the build options, and the headers as C and C++"

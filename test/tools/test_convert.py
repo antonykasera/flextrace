@@ -1,5 +1,5 @@
-# @file test_decode.py
-# @brief Tests for ftr_decode.py, on hand-packed events and on ftr.c's output
+# @file test_convert.py
+# @brief Tests for the convert command, on hand-packed events and on ftr.c's output
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
@@ -13,9 +13,10 @@ import tempfile
 import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-TOOL = os.path.join(ROOT, "tools", "ftr_decode.py")
+TOOL = os.path.join(ROOT, "tools", "flextrace")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-import ftr_decode as fd  # noqa: E402
+import flextrace  # noqa: E402
+from flextrace import chrome as fd  # noqa: E402
 
 
 def pack(*events):
@@ -75,7 +76,8 @@ class CommandLine(unittest.TestCase):
         return path
 
     def run_tool(self, *args):
-        return subprocess.run([sys.executable, TOOL, *args], capture_output=True, text=True)
+        return subprocess.run([sys.executable, "-B", TOOL, "convert", *args],
+                              capture_output=True, text=True)
 
     def test_names_and_output(self):
         out = os.path.join(self.dir, "out.json")
@@ -101,6 +103,10 @@ class CommandLine(unittest.TestCase):
 
 
 class Library(unittest.TestCase):
+    def test_version(self):
+        with open(os.path.join(ROOT, "include", "ftr_version.h"), encoding="utf-8") as f:
+            self.assertIn(f"#define FLEXTRACE_VERSION \"{flextrace.__version__}\"", f.read())
+
     def test_stream(self):
         data = subprocess.run([os.environ["FTR_STREAM"]], capture_output=True, check=True).stdout
         trace = fd.convert(data, 72e6, {})

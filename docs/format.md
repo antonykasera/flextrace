@@ -26,7 +26,7 @@ little-endian 32-bit words.
 A control record of kind 0 reports lost events. Its value is the number of events
 dropped since the previous record, and 65535 stands for 65535 or more. It has
 the timestamp of the event that follows it. The other kinds are reserved for
-later versions, and `ftr_decode.py` skips them.
+later versions, and the converter skips them.
 
 ## Buffer
 

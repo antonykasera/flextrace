@@ -1,6 +1,6 @@
 /**
  * @file stream.c
- * @brief Writes a short trace to standard output for test_decode.py
+ * @brief Writes a short trace to standard output for test_convert.py
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0

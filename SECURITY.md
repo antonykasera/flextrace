@@ -3,8 +3,8 @@
 flextrace is before 1.0. Security fixes are made against the latest release.
 
 A security issue is a read or write outside the trace buffer, undefined
-behaviour on arguments the header allows, or a capture file that makes
-`ftr_decode.py` do more than fail. Report other faults as normal issues.
+behaviour on arguments the header allows, or a capture file that makes the
+`flextrace` command do more than fail. Report other faults as normal issues.
 
 Please do not open a public issue for a security problem. Report it privately:
 

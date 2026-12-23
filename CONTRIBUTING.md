@@ -7,7 +7,7 @@ to the API or the trace format, open an issue first.
 ## Building and testing
 
 The checks need `make`, a host C and C++ compiler, `arm-none-eabi-gcc` with
-newlib, Python 3, Doxygen and CMake.
+newlib, Python 3.11, Doxygen and CMake.
 
 ```sh
 make
@@ -23,7 +23,7 @@ make cmake-check
 - A short Doxygen comment on public functions, and tests in `test/host/` or
   `test/tools/`.
 
-A change to the record format updates `src/ftr.c`, `tools/ftr_decode.py` and
+A change to the record format updates `src/ftr.c`, `tools/flextrace/` and
 `docs/format.md` in the same commit. A change that users notice gets a line
 under `## Unreleased` in `CHANGELOG.md`.
 

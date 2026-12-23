@@ -22,7 +22,7 @@ jobs:
       - name: Host tests (ASan + UBSan)
         run: make host-test HOST_CC=${{ matrix.cc }}
 
-      - name: Script tests
+      - name: Command tests
         run: make tool-test HOST_CC=${{ matrix.cc }}
 
       - name: CMake project
