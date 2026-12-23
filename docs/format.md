@@ -12,8 +12,8 @@ little-endian 32-bit words.
 
 | Kind | Meaning | Value |
 | --- | --- | --- |
-| 0 | Mark | 0 |
-| 1 | Begin | 0 |
+| 0 | Mark | Unsigned 16-bit argument, or 0 without one |
+| 1 | Begin | Unsigned 16-bit argument, or 0 without one |
 | 2 | End | 0 |
 | 3 | Value | Signed 16-bit sample |
 

@@ -168,8 +168,18 @@ FTR_INLINE void ftr_isr_event(uint32_t kind) {
 /** Record a point in time. */
 FTR_INLINE void ftr_mark(uint32_t id) { ftr_event(FTR_KIND_MARK, id, 0U); }
 
+/** Record a point in time with an argument, such as an index or a length. */
+FTR_INLINE void ftr_mark_arg(uint32_t id, uint16_t arg) {
+  ftr_event(FTR_KIND_MARK, id, arg);
+}
+
 /** Open a span, closed by `ftr_end` with the same id. */
 FTR_INLINE void ftr_begin(uint32_t id) { ftr_event(FTR_KIND_BEGIN, id, 0U); }
+
+/** Open a span with an argument. `ftr_end` closes it. */
+FTR_INLINE void ftr_begin_arg(uint32_t id, uint16_t arg) {
+  ftr_event(FTR_KIND_BEGIN, id, arg);
+}
 
 /** Close the last span opened with this id. */
 FTR_INLINE void ftr_end(uint32_t id) { ftr_event(FTR_KIND_END, id, 0U); }

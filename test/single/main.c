@@ -21,6 +21,8 @@ int main(void) {
   ftr_begin(WORK);
   ftr_value(LEVEL, 5);
   ftr_end(WORK);
+  ftr_begin_arg(WORK, 3);
+  ftr_mark_arg(WORK, 3);
   ftr_mark(FTR_ID_MAX + 1U);
   return 0;
 }

@@ -81,6 +81,16 @@ void test_events(void) {
   ASSERT_EQ(e[3].event, event(2, 0x3CFF, 0));
 }
 
+void test_arguments(void) {
+  Event e[4];
+  ftr_init(ring, sizeof ring, CLOCK);
+  ftr_begin_arg(1, 0xFFFF);
+  ftr_mark_arg(FTR_ID_MAX, 7);
+  ASSERT_EQ(drain(e, 4), 2);
+  ASSERT_EQ(e[0].event, event(1, 1, 0xFFFF));
+  ASSERT_EQ(e[1].event, event(0, 0x3CFF, 7));
+}
+
 void test_isr(void) {
   Event e[4];
   ftr_init(ring, sizeof ring, CLOCK);
