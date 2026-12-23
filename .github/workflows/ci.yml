@@ -50,6 +50,9 @@ jobs:
       - name: Cross-builds for Cortex-M0, M0+, M3, M4, M7, M33 and M55
         run: make cross
 
+      - name: Examples
+        run: make examples
+
       - name: Lint
         run: make lint
 

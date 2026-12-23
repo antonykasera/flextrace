@@ -18,7 +18,7 @@ LINT = $(STD) $(WARN) -Wpedantic -fsyntax-only -Iinclude
 
 all: check
 
-check: host-test tool-test single-check cross lint
+check: host-test tool-test single-check cross examples lint
 
 HOST_BUILD  = $(BUILD)/host-$(HOST_CC)
 HOST_CFLAGS = $(STD) $(WARN) -O2 -g -Iinclude -Isrc \
@@ -73,6 +73,9 @@ $(foreach c,$(CPUS),$(eval $(call CROSS_RULE,$(c))))
 
 cross: $(CROSS_OBJS)
 
+examples:
+	$(MAKE) -C examples/bluepill
+
 size: $(CROSS_OBJS)
 	$(ARM_SIZE) $^
 
@@ -102,11 +105,12 @@ cmake-check:
 	./$(BUILD)/cmake/app
 
 help:
-	@echo "make [check]      host-test, tool-test, single-check, cross, lint"
+	@echo "make [check]      host-test, tool-test, single-check, cross, examples, lint"
 	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang for the other compiler)"
 	@echo "make tool-test    tests of the flextrace command"
 	@echo "make single-check ftr.h without the library, as C and C++"
 	@echo "make cross        -Werror builds for Cortex-M0, M0+, M3, M4, M7, M33 and M55"
+	@echo "make examples     the programs in examples/"
 	@echo "make size         flash and RAM per core"
 	@echo "make lint         -Wpedantic, the build options, and the headers as C and C++"
 	@echo "make docs-check   Doxygen over the public headers, warnings as errors"
@@ -116,4 +120,4 @@ help:
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check host-test tool-test single-check cross size lint docs-check cmake-check help clean
+.PHONY: all check host-test tool-test single-check cross examples size lint docs-check cmake-check help clean
