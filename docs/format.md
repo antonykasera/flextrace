@@ -15,7 +15,7 @@ little-endian 32-bit words.
 | 0 | Mark | Unsigned 16-bit argument, or 0 without one |
 | 1 | Begin | Unsigned 16-bit argument, or 0 without one |
 | 2 | End | 0 |
-| 3 | Value | Signed 16-bit sample |
+| 3 | Value | Signed 16-bit sample, or the lower 16 bits of a 32-bit sample |
 
 | IDs | Use |
 | --- | --- |
@@ -27,8 +27,13 @@ little-endian 32-bit words.
 
 A control record of kind 0 reports lost events. Its value is the number of
 events dropped since the previous record. A value of 65535 means 65535 or more.
-The timestamp is that of the next event. The other kinds are reserved, and the
-converter skips them.
+The timestamp is that of the next event.
+
+A 32-bit sample takes two consecutive records with the same timestamp. The first
+is a control record of kind 3 with the upper 16 bits. The second is a value
+record with the ID and the lower 16 bits.
+
+Control records of kinds 1 and 2 are reserved. The converter skips them.
 
 ## Capture file
 
@@ -37,7 +42,7 @@ A `.ftr` file starts with a line of JSON.
 | Key | Content |
 | --- | --- |
 | `type` | `flextrace capture`, the first key in the file |
-| `format` | Version of the capture format, 1 |
+| `format` | Version of the capture format, 2. Version 1 has no 32-bit samples. |
 | `flextrace` | Version of the tool that wrote the file |
 | `clock_hz` | Frequency of the timestamps in Hz |
 | `events` | List of objects with `id`, `name`, `unit` and `scale` |

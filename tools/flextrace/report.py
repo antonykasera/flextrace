@@ -6,7 +6,7 @@
 
 import collections
 
-from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE, signed
+from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
 from .names import Event, lookup
 
 COUNT = ("Count", "count", "d")
@@ -110,7 +110,7 @@ class Trace:
             if not live:
                 continue
             if kind == VALUE:
-                self.values[ident].append(signed(value))
+                self.values[ident].append(value)
             elif kind == MARK:
                 self.marks[ident] += 1
             else:

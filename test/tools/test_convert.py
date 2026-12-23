@@ -68,6 +68,21 @@ class Convert(unittest.TestCase):
                          [("B", {"arg": 0}), ("E", None), ("B", {"arg": 65535}),
                           ("i", {"arg": 7}), ("C", {"value": 9}), ("i", None), ("E", None)])
 
+    def test_32_bit_values(self):
+        def value(t, v):
+            return (t, fd.VALUE, fd.ID_CONTROL, v >> 16), (t, fd.VALUE, 2, v)
+        values = 70000, -70000, 40000, 5, -1, 2**31 - 1, -2**31
+        data = pack(*(r for v in values for r in value(3, v)), (4, fd.VALUE, 2, -5),
+                    (5, fd.VALUE, fd.ID_CONTROL, 1), (5, fd.MARK, 1, 0), (6, fd.VALUE, 2, 9))
+        trace = convert(data, 1e6, {2: Event("level", "%", 0.5)})
+        self.assertEqual([e["args"]["%"] for e in trace["traceEvents"] if e["ph"] == "C"],
+                         [v / 2 for v in (*values, -5, 9)])
+
+    def test_32_bit_value_across_chunks(self):
+        cap = capture.Capture([record(1, (0, fd.VALUE, fd.ID_CONTROL, 1)),
+                               record(2, (0, fd.VALUE, 2, 4))], 1e6)
+        self.assertEqual(list(cap.records()), [(2, 0, fd.VALUE, 2, 65540)])
+
     def test_time_wraps(self):
         data = pack((0xFFFFFFF0, 0, 1, 0), (0x10, 0, 1, 0), (0x08, 0, 1, 0))
         self.assertEqual([t for _, _, t in rows(convert(data, 1e6))],
@@ -84,7 +99,7 @@ class Convert(unittest.TestCase):
                          [("events lost", "t", {"count": 4})])
 
     def test_reserved_control_records(self):
-        data = pack((0, fd.BEGIN, 1, 0), (5, fd.VALUE, fd.ID_CONTROL, 9),
+        data = pack((0, fd.BEGIN, 1, 0), (5, fd.BEGIN, fd.ID_CONTROL, 9),
                     (8, fd.END, 1, 0))
         self.assertEqual(rows(convert(data, 1e6)), [("B", 1, 0), ("E", 1, 8)])
 
@@ -163,7 +178,7 @@ class CommandLine(unittest.TestCase):
         path = self.capture(record(None, (0, 0, 1, 0)), record(5, (2, fd.VALUE, 2, 30)))
         cap = capture.read(path)
         self.assertEqual(cap.chunks, [record(None, (0, 0, 1, 0)), record(5, (2, 3, 2, 30))])
-        self.assertEqual((cap.clock, cap.damage), (1e6, 0))
+        self.assertEqual((cap.info["format"], cap.clock, cap.damage), (2, 1e6, 0))
         self.assertEqual(cap.events[2], Event("level", "%", 0.1))
 
     def test_cut_capture_file(self):

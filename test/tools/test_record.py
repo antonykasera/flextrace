@@ -23,7 +23,7 @@ from flextrace.elf import Elf  # noqa: E402
 PROGRAM = os.environ["FTR_STREAM"]
 SYMBOLS = Elf(PROGRAM).symbols
 INFO, RTT = SYMBOLS["ftr_info"][0], SYMBOLS["ftr_rtt"][0]
-VALID = {INFO: record.MAGIC, INFO + 4: record.FORMAT, INFO + 8: 72_000_000,
+VALID = {INFO: record.MAGIC, INFO + 4: 2, INFO + 8: 72_000_000,
          RTT: 0x47474553, RTT + 32: 64, record.CPUID: 0x410FC241}
 
 
@@ -74,6 +74,24 @@ class Record(unittest.TestCase):
         self.assertEqual(got, [(False, 0), (False, 10), (True, 20), (True, 30)])
         self.assertEqual((cap.clock, cap.events[1].name), (72e6, "work"))
         self.assertEqual(cap.info["core"], "Cortex-M4")
+
+    def test_buffer_that_starts_inside_a_value(self):
+        upper = 0xFFFF0001
+        half, rest = event(1, 5, 3), event(2, 6)
+        # rd 16 and 0 are after the upper half, 12 is inside it, 20 is inside the lower half
+        for rd, previous, stream in ((16, 8, half + rest), (0, 56, half + rest),
+                                     (12, 8, event(1, 0x3FFF, 3, 1)[8:] + half + rest),
+                                     (20, 8, half[8:] + rest)):
+            memory = VALID | {RTT + 28: 0x20000000, RTT + 36: 40, RTT + 40: rd,
+                              0x20000000 + previous + 4: upper}
+            code, _, err = self.run_tool("-t", "0.2", memory=memory, stream=[stream])
+            self.assertEqual((code, err), (0, ""))
+            self.assertEqual([ident for *_, ident, _ in capture.read(self.output).records()], [6])
+
+    def test_older_format(self):
+        code, _, err = self.run_tool("-t", "0.2", memory=VALID | {INFO + 4: 1},
+                                     stream=[event(1, 1)])
+        self.assertEqual((code, err), (0, ""))
 
     def test_time_and_lost_events(self):
         code, _, err = self.run_tool("-t", "0.4", stream=[event(1, 0x3FFF, 0, 9) + event(1, 1)

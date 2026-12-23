@@ -14,7 +14,7 @@ from .names import Event
 
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
-FORMAT = 1
+FORMAT = 2
 CHUNK = struct.Struct("<QI")  # arrival time in nanoseconds, number of bytes
 BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
@@ -24,9 +24,13 @@ MARK, BEGIN, END, VALUE = range(4)
 ID_CONTROL = 0x3FFF
 
 
-def signed(value):
-    """Return the int16_t in the value field of a record."""
-    return value - 0x10000 if value & 0x8000 else value
+def is_upper(event):
+    """Return whether word 1 of a record holds the upper 16 bits of a 32-bit sample."""
+    return event >> 16 == VALUE << 14 | ID_CONTROL
+
+
+def signed(value, bits):
+    return value - (1 << bits) if value >> (bits - 1) else value
 
 
 class Capture:
@@ -42,9 +46,10 @@ class Capture:
     def records(self):
         """Yield (nanoseconds or None, ticks, kind, id, value).
 
-        The ticks are unwrapped and start at 0.
+        The ticks are unwrapped and start at 0. The two records of a 32-bit
+        sample are joined.
         """
-        ticks, last, last_ns = 0, None, None
+        ticks, last, last_ns, upper = 0, None, None, None
         for ns, data in self.chunks:
             for time, event in struct.iter_unpack("<II", data):
                 if last is not None:
@@ -54,7 +59,14 @@ class Capture:
                         step += max(0, round((expected - step) / WRAP)) * WRAP
                     ticks += step
                 last, last_ns = time, ns
-                yield ns, ticks, event >> 30, event >> 16 & 0x3FFF, event & 0xFFFF
+                kind, ident, value = event >> 30, event >> 16 & 0x3FFF, event & 0xFFFF
+                if is_upper(event):
+                    upper = value
+                    continue
+                if kind == VALUE:
+                    value = signed(value, 16) if upper is None else signed(upper << 16 | value, 32)
+                upper = None
+                yield ns, ticks, kind, ident, value
 
     def clock_mismatch(self):
         """Return (trace seconds, host seconds) if they differ by more than 1%, or None."""
@@ -107,8 +119,8 @@ def read(path, clock=None):
     try:
         header = json.loads(line)
         if header["format"] > FORMAT:
-            raise ToolError(f"{path} has capture format {header['format']}, and this version reads "
-                            f"up to {FORMAT}. Update flextrace.")
+            raise ToolError(f"{path} has capture format {header['format']}, and this version of "
+                            f"flextrace reads formats up to {FORMAT}. Update flextrace.")
         clock = float(clock or header["clock_hz"])
         if not (math.isfinite(clock) and clock > 0):
             raise ValueError

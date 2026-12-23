@@ -13,7 +13,7 @@ import time
 from . import capture, openocd
 from .errors import ToolError
 
-MAGIC, FORMAT = 0x49525446, 1  # "FTRI"
+MAGIC, FORMAT = 0x49525446, 2  # "FTRI"
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
@@ -56,18 +56,25 @@ class Target:
                 raise ToolError("The firmware has not called ftr_init. Call it before the first "
                                 "event, or record from the reset with --reset.")
             time.sleep(0.02)
-        if version != FORMAT:
-            raise ToolError(f"The firmware uses trace format {version}, and this version reads "
-                            f"format {FORMAT}. Use the same release of the library and the tool.")
+        if version > FORMAT:
+            raise ToolError(f"The firmware uses trace format {version}, and this version of "
+                            f"flextrace reads formats up to {FORMAT}. Update flextrace.")
         if clock == 0:
             raise ToolError("The clock_hz argument of ftr_init is 0. Pass the frequency of the "
                             "timestamps.")
         return clock
 
     def pending(self):
-        """Return the bytes in the buffer and the offset of the read position in a record."""
-        size, wr, rd = self.server.words(self.rtt + 32, 3)
-        return (wr - rd) % size if size else 0, rd % capture.RECORD
+        """Return the bytes in the buffer and the bytes to skip before the first whole event."""
+        buf, size, wr, rd = self.server.words(self.rtt + 28, 4)
+        if wr == rd or not size:
+            return 0, 0
+        skip = -rd % capture.RECORD
+        # a previous recording can end between the two records of a 32-bit sample
+        previous = (rd + skip - capture.RECORD) % size
+        if capture.is_upper(self.server.words(buf + previous + 4, 1)[0]):
+            skip += capture.RECORD
+        return (wr - rd) % size, skip
 
 
 class Stream:
@@ -75,8 +82,7 @@ class Stream:
 
     def __init__(self, target):
         server = target.server
-        self.buffered, offset = target.pending()
-        self.skip = -offset % capture.RECORD
+        self.buffered, self.skip = target.pending()
         self.rest = b""
         port = openocd.free_port()
         server.run("catch {rtt stop}")
