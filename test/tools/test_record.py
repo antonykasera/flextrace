@@ -1,0 +1,128 @@
+# @file test_record.py
+# @brief Tests for the record command
+#
+# Copyright (c) 2026 Antony Kasera
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+import os
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.join(HERE, "..", "..", "tools")
+sys.path.insert(0, TOOLS)
+from flextrace import capture, record  # noqa: E402
+from flextrace.elf import Elf  # noqa: E402
+
+PROGRAM = os.environ["FTR_STREAM"]
+SYMBOLS = Elf(PROGRAM).symbols
+INFO, RTT = SYMBOLS["ftr_info"][0], SYMBOLS["ftr_rtt"][0]
+VALID = {INFO: record.MAGIC, INFO + 4: record.FORMAT, INFO + 8: 72_000_000,
+         RTT: 0x47474553, RTT + 32: 64, record.CPUID: 0x410FC241}
+
+
+def event(ticks, ident, kind=0, value=0):
+    return struct.pack("<II", ticks, kind << 30 | ident << 16 | value).hex()
+
+
+class Record(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.output = os.path.join(tmp.name, "t.ftr")
+
+    def start(self, *args, elf=PROGRAM, memory=VALID, **fake):
+        fake = json.dumps(dict(fake, tools=TOOLS, elf=PROGRAM, memory=memory))
+        return subprocess.Popen(
+            [sys.executable, "-B", os.path.join(TOOLS, "flextrace"), "record", elf,
+             "-o", self.output, "--openocd", os.path.join(HERE, "fake_openocd.py"), *args],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            env=dict(os.environ, FTR_FAKE=fake, PYTHONDONTWRITEBYTECODE="1"))
+
+    def run_tool(self, *args, **fake):
+        process = self.start(*args, **fake)
+        out, err = process.communicate(timeout=20)
+        self.assertNotIn("Traceback", err)
+        return process.returncode, out, err
+
+    def error(self, *args, **fake):
+        code, _, err = self.run_tool(*args, **fake)
+        self.assertEqual(code, 1, err)
+        return err
+
+    def times(self):
+        cap = capture.read(self.output)
+        return [(ns is not None, ticks) for ns, ticks, *_ in cap.records()], cap
+
+    def test_buffered_and_live_events(self):
+        # two events and the end of a third one are in the buffer
+        memory = VALID | {RTT + 36: 24, RTT + 40: 4}
+        first = event(9, 9)[8:] + event(10, 1) + event(20, 2)
+        code, out, err = self.run_tool("--until", "tick", memory=memory,
+                                       stream=[first + event(30, 1)[:6],
+                                               event(30, 1)[6:] + event(40, 3) + event(50, 1)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("on a Cortex-M4, timestamps at 72 MHz. Press Ctrl-C to stop.", out)
+        self.assertIn("4 events", out)
+        got, cap = self.times()
+        self.assertEqual(got, [(False, 0), (False, 10), (True, 20), (True, 30)])
+        self.assertEqual((cap.clock, cap.events[1].name), (72e6, "work"))
+        self.assertEqual(cap.info["core"], "Cortex-M4")
+
+    def test_time_and_lost_events(self):
+        code, _, err = self.run_tool("-t", "0.4", stream=[event(1, 0x3FFF, 0, 9) + event(1, 1)
+                                                         + event(2, 0x3FFF, 0, 5)])
+        self.assertEqual(code, 0)
+        self.assertIn("5 events were lost", err)
+
+    def test_interrupt(self):
+        process = self.start(stream=[event(1, 1)])
+        process.stdout.readline()
+        time.sleep(0.5)
+        process.send_signal(signal.SIGINT)
+        out, err = process.communicate(timeout=20)
+        self.assertEqual((process.returncode, err), (0, ""))
+        self.assertEqual(len(self.times()[0]), 1)
+
+    def test_reset(self):
+        code, _, err = self.run_tool("--reset", "-t", "0.3", memory=VALID | {INFO + 8: 1},
+                                     after_reset=VALID, stream=[event(1, 1)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.times()[1].clock, 72e6)
+        err = self.error("--reset", memory=VALID)
+        self.assertIn("has not called ftr_init", err)
+
+    def test_lost_connection(self):
+        err = self.error(stream=[event(1, 1)], drop=True)
+        self.assertIn("closed the connection", err)
+        self.assertEqual(len(self.times()[0]), 1)
+
+    def test_target_messages(self):
+        self.assertIn("is not " + PROGRAM, self.error(flip=1))
+        self.assertIn("has not called ftr_init", self.error(memory={}))
+        self.assertIn("trace format 7", self.error(memory=VALID | {INFO + 4: 7}))
+        self.assertIn("clock_hz", self.error(memory=VALID | {INFO + 8: 0}))
+        self.assertIn("No events arrived", self.error("-t", "0.2"))
+        self.assertIn("does not contain flextrace", self.error(elf=sys.executable))
+        self.assertIn('no event named "x"', self.error("--until", "x"))
+
+    def test_probe_messages(self):
+        for log, text in (("Error: open failed", "No debug probe was found"),
+                          ("", "Another program uses the debug probe"),
+                          ("Error: libusb_open() failed with LIBUSB_ERROR_ACCESS", "udev rules"),
+                          ("Info : Target voltage: 0.01\nError: init mode failed", "no target")):
+            self.assertIn(text, self.error(log=log))
+        self.assertIn("OpenOCD did not start. Error: bad file",
+                      self.error("--openocd-config", "x.cfg", log="Info : a\nError: bad file"))
+        self.assertIn("was not found. Install OpenOCD", self.error("--openocd", "/none/openocd"))
+        self.assertIn("No OpenOCD server answered", self.error("--server", "localhost:1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

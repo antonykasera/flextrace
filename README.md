@@ -39,31 +39,34 @@ int main(void) {
 }
 ```
 
-With this firmware running on an STM32F103 at 72 MHz, start the RTT server in
-OpenOCD:
+With this firmware running on the target, record two seconds and convert the
+capture:
 
 ```sh
-openocd -f interface/stlink.cfg -f target/stm32f1x.cfg -c init \
-        -c 'rtt setup 0x20000000 0x5000 "SEGGER RTT"' \
-        -c 'rtt polling_interval 10' -c 'rtt start' \
-        -c 'rtt server start 9090 0'
-```
-
-The two numbers after `rtt setup` are the start and size of RAM. The polling
-interval is in milliseconds. OpenOCD reads up to 1024 bytes at a time, and the
-buffer must hold the events recorded between two reads. In a second terminal,
-capture until Ctrl-C and convert the result:
-
-```sh
-nc localhost 9090 > trace.bin
-python3 tools/flextrace convert trace.bin --clock 72e6 --elf firmware.elf -o trace.json
+python3 tools/flextrace record firmware.elf -t 2
+python3 tools/flextrace convert trace.ftr
 ```
 
 Open `trace.json` in Perfetto. Event IDs have a track of their own.
 
-OpenOCD reads the buffer while a client is connected. A capture starts with the
-events that were already in the buffer. If the buffer was full, a gap follows
-them.
+## Recording
+
+`flextrace record` starts [OpenOCD](https://openocd.org), finds the control block
+from the ELF file and reads the events while the program runs. It works with an
+ST-Link, a CMSIS-DAP probe or a J-Link, and needs no configuration file for the
+target.
+
+| Option | Effect |
+| --- | --- |
+| `-t S` | Stops after `S` seconds. Without it, Ctrl-C stops the recording. |
+| `--until EVENT` | Stops at the first event with this name or ID |
+| `--reset` | Resets the target first, to record from the start of the program |
+| `--speed KHZ` | Sets the SWD clock, 4000 by default |
+| `--openocd-config FILE` | Uses an OpenOCD file for the probe and the target |
+| `--server HOST:PORT` | Uses an OpenOCD that is already running, through its Tcl port |
+
+A recording starts with the events that were already in the buffer. If the
+buffer was full, a gap follows them.
 
 ## API
 
@@ -95,12 +98,9 @@ The macros go at file scope in a C or C++ file. The ID is an enumerator, a macro
 or an integer. The names are stored in the ELF file and are not loaded to the
 target. They take no flash when the program is linked with `--gc-sections`.
 
-`flextrace info firmware.elf` lists the names in a program. `convert` also reads
-names from a text file, with an ID and a name on a line:
-
-```sh
-python3 tools/flextrace convert trace.bin --clock 72e6 --names names.txt
-```
+`flextrace info firmware.elf` lists the names in a program. `convert` can also
+read them from a text file with `--names`. A line of the file holds an ID and a
+name.
 
 ## Timestamps
 
@@ -122,9 +122,9 @@ On a Cortex-M7 with the data cache enabled, place the buffer and the library's
 Recording an event takes 54 cycles on an STM32F103 at 72 MHz (`-O2`). Dropping
 one because the buffer is full takes 38.
 
-The SWD clock limits how fast the probe can read. An ST-Link V2 read 7,600
-events per second at OpenOCD's default of 1 MHz, and 19,900 at 4 MHz. Add
-`-c 'adapter speed 4000'` before `-c init` to select 4 MHz.
+The SWD clock limits how fast the probe can read. An ST-Link V2 read 19,900
+events per second at 4 MHz, and 7,600 at 1 MHz. OpenOCD reads up to 1024 bytes
+at a time, and the buffer must hold the events recorded between two reads.
 
 ## Configuration
 
@@ -159,7 +159,7 @@ target_link_libraries(app PRIVATE flextrace::flextrace)
 ```
 
 The library needs a GCC or clang compiler. The `flextrace` command needs Python
-3.11 or later and has no other dependencies.
+3.11 or later, and OpenOCD 0.12 or later to record.
 
 ## Testing
 

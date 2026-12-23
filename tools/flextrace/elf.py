@@ -9,7 +9,7 @@ import struct
 from .errors import ToolError
 
 SHT_SYMTAB, SHT_NOBITS = 2, 8
-SHF_ALLOC = 2
+SHF_ALLOC, SHF_EXECINSTR = 2, 4
 SHN_LORESERVE = 0xFF00
 
 
@@ -77,8 +77,10 @@ class Elf:
                 return self.data[s["offset"]: s["offset"] + s["size"]]
         return b""
 
-    def loaded(self):
-        """Return [(address, bytes)] for the sections that hold target memory."""
-        return [(s["addr"], self.data[s["offset"]: s["offset"] + s["size"]])
-                for s in self.sections
-                if s["flags"] & SHF_ALLOC and s["type"] != SHT_NOBITS and s["size"]]
+    def code(self):
+        """Return the address and the bytes of the largest section with code."""
+        found = [(s["size"], s["addr"], s["offset"]) for s in self.sections
+                 if s["flags"] & SHF_ALLOC and s["flags"] & SHF_EXECINSTR
+                 and s["type"] != SHT_NOBITS]
+        size, address, offset = max(found, default=(0, 0, 0))
+        return address, self.data[offset: offset + size]

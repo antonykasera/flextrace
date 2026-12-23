@@ -11,20 +11,26 @@ import math
 import os
 import sys
 
-from . import __version__, capture, chrome, names
+from . import __version__, capture, chrome, names, openocd, record
 from .elf import Elf
 from .errors import ToolError
+
+NO_TRACE = "Check that src/ftr.c is linked and that FTR_DISABLE is not defined."
+
+
+def has_trace(elf):
+    return {"ftr_rtt", "ftr_info"} <= elf.symbols.keys()
 
 
 def warn(text):
     print(f"flextrace: {text}", file=sys.stderr)
 
 
-def frequency(text):
-    hz = float(text)
-    if not (math.isfinite(hz) and hz > 0):
-        raise ValueError
-    return hz
+def positive(text):
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"{text} is not a positive number")
+    return value
 
 
 def load(args):
@@ -64,6 +70,28 @@ def cmd_convert(args):
     print(f"Wrote {path}. Open it in https://ui.perfetto.dev.")
 
 
+def cmd_record(args):
+    elf = Elf(args.elf)
+    if not has_trace(elf):
+        raise ToolError(f"{elf.path} does not contain flextrace. {NO_TRACE}")
+    events = names.from_elf(elf)
+    until = record.find_event(args.until, events) if args.until else None
+    if args.server:
+        server = openocd.join(args.server)
+    else:
+        server = openocd.start(args.openocd, args.probe, args.speed, args.openocd_config)
+    try:
+        count, lost, seconds = record.record(elf, server, args.output, events, args.seconds,
+                                             until, args.reset)
+    finally:
+        server.close()
+    print(f"Wrote {args.output}, {count} events in {seconds:.1f} s.")
+    if lost:
+        warn(f"{lost} events were lost because the buffer was full. "
+             "Enlarge the buffer or record fewer events.")
+    check_clock(capture.read(args.output))
+
+
 def cmd_info(args):
     with open(args.file, "rb") as f:
         start = f.read(len(capture.START))
@@ -79,9 +107,8 @@ def cmd_info(args):
 
 def program_info(elf):
     print(f"Program:   {elf.path}")
-    if not {"ftr_rtt", "ftr_info"} <= elf.symbols.keys():
-        print("The program does not contain flextrace. Check that src/ftr.c is linked "
-              "and that FTR_DISABLE is not defined.")
+    if not has_trace(elf):
+        print(f"The program does not contain flextrace. {NO_TRACE}")
     events = names.from_elf(elf)
     if events:
         print(f"\n{'ID':>5}  Name")
@@ -123,10 +150,31 @@ def parser():
     ap.add_argument("--version", action="version", version=f"flextrace {__version__}")
     sub = ap.add_subparsers(required=True, metavar="COMMAND")
 
+    text = ("Record events from a running target through OpenOCD. The target is not reset or "
+            "halted without --reset.")
+    p = sub.add_parser("record", help="record events from a target", description=text)
+    p.add_argument("elf", help="the ELF file of the program on the target")
+    p.add_argument("-o", "--output", metavar="FILE", default="trace.ftr",
+                   help="capture file (default: %(default)s)")
+    p.add_argument("-t", "--seconds", type=positive, metavar="S",
+                   help="stop after this time (default: stop on Ctrl-C)")
+    p.add_argument("--until", metavar="EVENT", help="stop at this event, a name or an ID")
+    p.add_argument("--reset", action="store_true", help="reset the target first")
+    p.add_argument("--probe", choices=openocd.PROBES, help="kind of probe (default: search)")
+    p.add_argument("--speed", type=int, default=4000, metavar="KHZ",
+                   help="SWD clock (default: %(default)s)")
+    p.add_argument("--openocd", metavar="PATH", default="openocd", help="the OpenOCD program")
+    p.add_argument("--openocd-config", metavar="FILE", action="append", default=[],
+                   help="use this OpenOCD file for the probe and the target, "
+                        "in place of --probe and --speed. Can be repeated.")
+    p.add_argument("--server", metavar="HOST:PORT",
+                   help="use the Tcl port of an OpenOCD that is already running")
+    p.set_defaults(run=cmd_record)
+
     text = "Convert a capture to Chrome trace JSON, which ui.perfetto.dev opens."
     p = sub.add_parser("convert", help="convert a capture for Perfetto", description=text)
     p.add_argument("capture", help="a .ftr file, or the bytes read from the RTT buffer")
-    p.add_argument("--clock", type=frequency, metavar="HZ",
+    p.add_argument("--clock", type=positive, metavar="HZ",
                    help="frequency of the timestamps, needed for raw bytes")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--elf", metavar="FILE", help="take the event names from this program")
@@ -148,6 +196,8 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         args.run(args)
+    except KeyboardInterrupt:
+        sys.exit(130)
     except ToolError as e:
         sys.exit(f"flextrace: {e}")
     except OSError as e:

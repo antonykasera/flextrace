@@ -39,7 +39,7 @@ host-test: $(HOST_BUILD)/test_runner
 	./$<
 
 tool-test: $(HOST_BUILD)/stream
-	FTR_STREAM=$(abspath $<) $(PYTHON) -B test/tools/test_convert.py
+	FTR_STREAM=$(abspath $<) $(PYTHON) -B -m unittest discover -s test/tools
 
 CPUS       = m0plus m3 m4 m7 m33
 CPU_m0plus = -mcpu=cortex-m0plus -mfloat-abi=soft
