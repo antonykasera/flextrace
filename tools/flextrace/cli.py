@@ -11,7 +11,7 @@ import math
 import os
 import sys
 
-from . import __version__, capture, chrome, names, openocd, record
+from . import __version__, capture, chrome, names, openocd, perfetto, record
 from .elf import Elf
 from .errors import ToolError
 
@@ -67,7 +67,9 @@ def cmd_convert(args):
     path = args.output or os.path.splitext(args.capture)[0] + ".json"
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    print(f"Wrote {path}. Open it in https://ui.perfetto.dev.")
+    print(f"Wrote {path}.")
+    if args.open:
+        perfetto.show(text)
 
 
 def cmd_record(args):
@@ -89,7 +91,10 @@ def cmd_record(args):
     if lost:
         warn(f"{lost} events were lost because the buffer was full. "
              "Enlarge the buffer or record fewer events.")
-    check_clock(capture.read(args.output))
+    cap = capture.read(args.output)
+    check_clock(cap)
+    if args.open:
+        perfetto.show(trace_json(cap))
 
 
 def cmd_info(args):
@@ -160,6 +165,8 @@ def parser():
                    help="stop after this time (default: stop on Ctrl-C)")
     p.add_argument("--until", metavar="EVENT", help="stop at this event, a name or an ID")
     p.add_argument("--reset", action="store_true", help="reset the target first")
+    p.add_argument("--open", action="store_true",
+                   help="show the recording in Perfetto in the default browser")
     p.add_argument("--probe", choices=openocd.PROBES, help="kind of probe (default: search)")
     p.add_argument("--speed", type=int, default=4000, metavar="KHZ",
                    help="SWD clock (default: %(default)s)")
@@ -183,6 +190,8 @@ def parser():
     p.add_argument("-o", "--output", metavar="FILE",
                    help="output file, or - for standard output "
                         "(default: the capture's name with .json)")
+    p.add_argument("--open", action="store_true",
+                   help="show the trace in Perfetto in the default browser")
     p.set_defaults(run=cmd_convert)
 
     text = "Print the settings and the event names of a program or a capture."

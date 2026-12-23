@@ -39,22 +39,21 @@ int main(void) {
 }
 ```
 
-With this firmware running on the target, record two seconds and convert the
-capture:
+With this firmware running on the target, record two seconds of events and open
+them in Perfetto:
 
 ```sh
-python3 tools/flextrace record firmware.elf -t 2
-python3 tools/flextrace convert trace.ftr
+python3 tools/flextrace record firmware.elf -t 2 --open
 ```
 
-Open `trace.json` in Perfetto. Event IDs have a track of their own.
+Event IDs have a track of their own. The recording is saved in `trace.ftr`.
 
 ## Recording
 
 `flextrace record` starts [OpenOCD](https://openocd.org), finds the control block
-from the ELF file and reads the events while the program runs. It works with an
-ST-Link, a CMSIS-DAP probe or a J-Link, and needs no configuration file for the
-target.
+from the ELF file and reads the events while the program runs. It needs no
+configuration file for the target. The probe can be an ST-Link, a CMSIS-DAP
+probe or a J-Link. It has been tested with an ST-Link V2.
 
 | Option | Effect |
 | --- | --- |
@@ -67,6 +66,14 @@ target.
 
 A recording starts with the events that were already in the buffer. If the
 buffer was full, a gap follows them.
+
+`--open` serves the trace on port 9001 of the local host, and Perfetto loads it
+in the browser. The trace is not uploaded. To keep a file for Perfetto, convert
+the recording to JSON:
+
+```sh
+python3 tools/flextrace convert trace.ftr -o trace.json
+```
 
 ## API
 
