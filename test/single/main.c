@@ -1,6 +1,6 @@
 /**
  * @file main.c
- * @brief Trace calls that build with ftr.h alone when FTR_DISABLE is defined
+ * @brief Builds ftr.h without the rest of the library
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0

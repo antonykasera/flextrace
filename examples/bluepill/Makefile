@@ -1,4 +1,4 @@
-# flextrace on an STM32F103C8 Blue Pill, without a HAL.
+# flextrace example for the STM32F103C8 Blue Pill
 #
 #     make          build bluepill.elf
 #     make flash    program the board through an ST-Link

@@ -1,5 +1,5 @@
-# Target flextrace::flextrace. Set FLEXTRACE_DEFINES before add_subdirectory()
-# for the build options (FTR_DISABLE, FTR_CUSTOM_TIME, ...).
+# Set FLEXTRACE_DEFINES before add_subdirectory() to pass build options such as
+# FTR_DISABLE.
 
 cmake_minimum_required(VERSION 3.16)
 
@@ -14,7 +14,7 @@ project(flextrace
         VERSION ${_flextrace_MAJOR}.${_flextrace_MINOR}.${_flextrace_PATCH}
         LANGUAGES C)
 
-# a plain variable: a cache one would hide the parent's set() (CMP0126)
+# a cache variable would hide the parent's set() (CMP0126)
 if(NOT DEFINED FLEXTRACE_DEFINES)
   set(FLEXTRACE_DEFINES "")
 endif()

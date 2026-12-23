@@ -1,6 +1,6 @@
 /**
  * @file test_main.c
- * @brief Host-side test runner
+ * @brief Runs the host tests
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0

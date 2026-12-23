@@ -1,6 +1,6 @@
 /**
  * @file test_assert.h
- * @brief Host-side unit-test harness
+ * @brief Unit test harness
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -29,7 +29,7 @@ extern unsigned checks_failed;
     }                                                                          \
   } while (0)
 
-/* Passes when stmt fails an FTR_ASSERT. */
+/* passes when stmt fails an FTR_ASSERT */
 #define ASSERT_TRAPS(stmt)                                                     \
   do {                                                                         \
     jmp_buf _j;                                                                \

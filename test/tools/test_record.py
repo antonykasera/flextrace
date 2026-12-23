@@ -61,7 +61,7 @@ class Record(unittest.TestCase):
         return [(ns is not None, ticks) for ns, ticks, *_ in cap.records()], cap
 
     def test_buffered_and_live_events(self):
-        # two events and the end of a third one are in the buffer
+        # the buffer holds the end of an event and two whole ones
         memory = VALID | {RTT + 36: 24, RTT + 40: 4}
         first = event(9, 9)[8:] + event(10, 1) + event(20, 2)
         code, out, err = self.run_tool("--until", "tick", memory=memory,

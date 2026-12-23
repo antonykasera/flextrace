@@ -1,5 +1,3 @@
-# Doxygen settings that differ from the defaults
-
 PROJECT_NAME           = flextrace
 PROJECT_NUMBER         = $(FLEXTRACE_VERSION)
 PROJECT_BRIEF          = "Event tracing for Cortex-M over SEGGER RTT"

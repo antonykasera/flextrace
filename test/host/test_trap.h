@@ -1,6 +1,6 @@
 /**
  * @file test_trap.h
- * @brief Failed FTR_ASSERTs in host tests go to the harness
+ * @brief Sends failed asserts to the test harness
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -11,7 +11,7 @@
 
 #include <setjmp.h>
 
-/* Where test_trap() returns to while ASSERT_TRAPS runs, else NULL. */
+/* set while ASSERT_TRAPS runs */
 extern jmp_buf *test_trap_at;
 
 _Noreturn void test_trap(const char *file, int line);

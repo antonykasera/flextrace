@@ -102,7 +102,7 @@ class Capture(unittest.TestCase):
 
     def test_clock_with_a_full_buffer(self):
         def mismatch(hz, backlog=200):
-            # the first records wait in the buffer, and the recording catches up in 0.4 s
+            # the recording starts with a full buffer and catches up in 0.4 s
             chunks = [record(ms * 10**6, ((ms - max(0, backlog - ms // 2)) * hz // 1000, 0, 1, 0))
                       for ms in range(backlog, 2000 + backlog, 10)]
             return capture.Capture(chunks, 1e6).clock_mismatch()

@@ -1,6 +1,6 @@
 /**
  * @file test_ftr.c
- * @brief Tests for the event ring, with the test as the debugger
+ * @brief Tests for the event buffer
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -19,7 +19,7 @@ typedef struct {
 } Event;
 
 static uint32_t clock_now;
-static uint32_t ring[8]; /* 32 bytes, 3 events */
+static uint32_t ring[8]; /* holds 3 events */
 
 uint32_t ftr_time(void) { return clock_now; }
 
@@ -104,7 +104,7 @@ void test_lost(void) {
   }
   ASSERT_EQ(drain(e, 1), 1);
   ASSERT_EQ(e[0].event, event(0, 0, 0));
-  ftr_mark(5); /* room for one event, and the count needs another */
+  ftr_mark(5); /* dropped, because the lost count also needs room */
   ASSERT_EQ(drain(e, 4), 2);
   ASSERT_EQ(e[1].event, event(0, 2, 0));
   clock_now = 50;
@@ -138,7 +138,7 @@ void test_partial_read(void) {
   ftr_rtt.up.rd = 7;
   ftr_mark(4);
   ASSERT_EQ(ftr_rtt.up.wr, 0);
-  ftr_mark(5); /* the reader still owns byte 7 */
+  ftr_mark(5); /* byte 7 is still unread */
   ASSERT_EQ(ftr_rtt.up.wr, 0);
 }
 

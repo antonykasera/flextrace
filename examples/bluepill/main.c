@@ -1,6 +1,6 @@
 /**
  * @file main.c
- * @brief Spans, a counter and the SysTick interrupt traced on a Blue Pill
+ * @brief flextrace example for the STM32F103C8 Blue Pill
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -19,7 +19,7 @@
 #define SYST_RVR REG(0xE000E014U)
 #define SYST_CVR REG(0xE000E018U)
 
-#define CLOCK_HZ 8000000U  /* the crystal, without the PLL */
+#define CLOCK_HZ 8000000U  /* HSE crystal */
 #define LED_ON (1UL << 29) /* PC13, active low */
 #define LED_OFF (1UL << 13)
 
@@ -46,7 +46,7 @@ static void wait_until(uint32_t t) {
   }
 }
 
-/* a delay of about n / 2 microseconds */
+/* takes about n / 2 microseconds */
 static void work(uint32_t n) {
   while (n-- != 0U) {
     __asm volatile("");
@@ -57,7 +57,7 @@ int main(void) {
   RCC_CR |= 1UL << 16; /* HSEON */
   while ((RCC_CR & (1UL << 17)) == 0U) {
   }
-  RCC_CFGR = 1U; /* the crystal is the system clock */
+  RCC_CFGR = 1U; /* system clock from HSE */
   RCC_APB2ENR |= 1UL << 4;
   GPIOC_CRH = (GPIOC_CRH & ~(0xFUL << 20)) | 2UL << 20; /* PC13 output */
 

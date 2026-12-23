@@ -1,3 +1,2 @@
-# The style the code is written in (LLVM, 80 columns)
 BasedOnStyle: LLVM
 ColumnLimit: 80

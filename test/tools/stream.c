@@ -1,6 +1,6 @@
 /**
  * @file stream.c
- * @brief Writes a short trace to standard output for test_convert.py
+ * @brief Writes a short trace for test_convert.py
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -22,7 +22,7 @@ static uint32_t clock_now = 0xFFFFFF00U;
 uint32_t ftr_time(void) { return clock_now += 72U; }
 
 int main(void) {
-  static uint32_t buf[16]; /* 7 events */
+  static uint32_t buf[16]; /* holds 7 events */
   ftr_init(buf, sizeof buf, 72000000U);
   ftr_begin(WORK);
   ftr_value(LEVEL, -300);

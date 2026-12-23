@@ -1,5 +1,3 @@
-# flextrace: host tests, Arm cross-builds, lint and API docs.
-
 BUILD = build
 
 ARM_CC     = arm-none-eabi-gcc
@@ -41,7 +39,7 @@ host-test: $(HOST_BUILD)/test_runner
 tool-test: $(HOST_BUILD)/stream
 	FTR_STREAM=$(abspath $<) $(PYTHON) -B -m unittest discover -s test/tools
 
-# ftr.h copied without the library: no symbol of flextrace may be left
+# a copy of ftr.h must build alone and leave no flextrace symbols
 SINGLE = $(BUILD)/single
 
 single-check:
@@ -106,7 +104,7 @@ cmake-check:
 
 help:
 	@echo "make [check]      host-test, tool-test, single-check, cross, examples, lint"
-	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang for the other compiler)"
+	@echo "make host-test    C tests with ASan and UBSan (HOST_CC=clang to use clang)"
 	@echo "make tool-test    tests of the flextrace command"
 	@echo "make single-check ftr.h without the library, as C and C++"
 	@echo "make cross        -Werror builds for Cortex-M0, M0+, M3, M4, M7, M33 and M55"

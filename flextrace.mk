@@ -1,4 +1,4 @@
-# flextrace.mk: flextrace as a library.
+# Make fragment for projects that use flextrace:
 #
 #     include lib/flextrace/flextrace.mk
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # @file fake_openocd.py
-# @brief Stands in for OpenOCD in the tests of the record command
+# @brief A fake OpenOCD for test_record.py
 #
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0

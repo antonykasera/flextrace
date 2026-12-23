@@ -1,3 +1,11 @@
+/**
+ * @file main.c
+ * @brief Links the library in a CMake project
+ *
+ * Copyright (c) 2026 Antony Kasera
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include "ftr.h"
 
 uint32_t ftr_time(void) { return 0; }
