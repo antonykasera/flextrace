@@ -355,7 +355,7 @@ The names come from `vQueueAddToRegistry` and are cut after 14 characters.
 name. The others are shown by type and number, such as `mutex 2`.
 
 The report has a table of the queues and semaphores, and one of the mutexes. The
-example gives this output:
+example has one queue and no mutex:
 
 ```
 Queues   Added  Taken  Failed  Max items
@@ -372,13 +372,14 @@ samples   9992   9992       0          1
 | Waits | Number of times a task was blocked on the mutex |
 | Max wait us | Longest time that a task was blocked on the mutex |
 
-Failed attempts to take an item, reads with `xQueuePeek` and event groups are not
-recorded. Stream buffers appear as the notifications that they send. The
-application must not call `vQueueSetQueueNumber`.
+Event groups are not recorded, and neither are calls of `xQueuePeek` or failed
+attempts to take an item. Stream buffers appear as the notifications that they
+send. The application must not call `vQueueSetQueueNumber`.
 
-Adding or taking an item takes up to 79 cycles more, and a notification takes 70
-more, measured as above. In the example, the option adds 400 bytes of flash and
-280 bytes of RAM.
+With the option, adding an item takes 77 cycles more, taking one takes 79 more
+and a notification takes 70 more. This was measured with FreeRTOS V11.1.0 under
+the conditions in [Performance](#performance). The option adds 404 bytes of flash
+and 276 bytes of RAM to the example.
 
 Up to 16 queues, semaphores and mutexes are recorded, or the number set with
 `FTR_QUEUES`. The number of a deleted queue is used again.
