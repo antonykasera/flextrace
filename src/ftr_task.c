@@ -10,8 +10,8 @@
 
 #ifndef FTR_DISABLE
 
-#include "ftr_port.h"
 #include "ftr_rtt.h"
+#include "ftr_table.h"
 
 #ifndef FTR_TASKS
 #define FTR_TASKS 16
@@ -26,37 +26,15 @@ uint32_t ftr_task_last = FTR_TASK_NONE;
 static uint8_t taken[FTR_TASKS];
 static uint32_t next;
 
-/* The search starts after the last number given out, which delays the reuse of
- * a number that is still in the trace. */
-static uint32_t take(void) {
-  uint32_t slot = next;
-  for (uint32_t i = 0; i < FTR_TASKS; i++) {
-    uint32_t after = slot + 1U < FTR_TASKS ? slot + 1U : 0U;
-    if (taken[slot] == 0U) {
-      taken[slot] = 1U;
-      next = after;
-      return slot + 1U;
-    }
-    slot = after;
-  }
-  return 0U;
-}
-
 uint32_t ftr_task_create(const char *name) {
-  uint32_t key = ftr_lock();
-  uint32_t task = take();
-  ftr_unlock(key);
+  uint32_t task = ftr_table_take(taken, &next, FTR_TASKS);
   ftr_task_rename(task, name);
   return task;
 }
 
 void ftr_task_rename(uint32_t task, const char *name) {
   if (task != 0U) {
-    char *to = ftr_task_names[task - 1U];
-    for (uint32_t i = 0; i < FTR_TASK_NAME; i++) {
-      to[i] = i + 1U < FTR_TASK_NAME ? *name : '\0';
-      name += *name != '\0';
-    }
+    ftr_table_name(ftr_task_names[task - 1U], name, FTR_TASK_NAME);
   }
 }
 
