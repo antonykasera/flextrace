@@ -11,7 +11,7 @@ import math
 import os
 import sys
 
-from . import __version__, capture, chrome, names, openocd, perfetto, record, report
+from . import __version__, capture, chrome, limits, names, openocd, perfetto, record, report
 from .elf import Elf
 from .errors import ToolError
 
@@ -145,8 +145,17 @@ def capture_info(cap):
 
 
 def cmd_report(args):
-    result = report.analyze(load(args))
+    cap = load(args)
+    result = report.analyze(cap)
     print(json.dumps(result, indent=2) if args.json else report.text(result))
+    if args.limits:
+        count, failures = limits.check(result, args.limits, cap.events)
+        for failure in failures:
+            warn(failure)
+        if not args.json:
+            print(f"\nLimits:    {count} checked, {len(failures)} exceeded")
+        if failures:
+            sys.exit(3)
 
 
 def capture_arguments(p):
@@ -204,6 +213,9 @@ def parser():
                        description=text)
     capture_arguments(p)
     p.add_argument("--json", action="store_true", help="print the report as JSON")
+    p.add_argument("--limits", metavar="FILE",
+                   help="compare the report with the limits in a TOML file, "
+                        "and exit with status 3 if one is exceeded")
     p.set_defaults(run=cmd_report)
 
     text = "Print the settings and the event names of a program or a capture."

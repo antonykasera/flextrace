@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `flextrace report` prints the CPU load, the times of the spans and the ranges of the values in a capture. With `--json`, it writes them as JSON.
+- `flextrace report --limits` compares a report with limits in a TOML file. It exits with status 3 if one is exceeded.
 
 ## v0.1.1 (2026-12-23)
 

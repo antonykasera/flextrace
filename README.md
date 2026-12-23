@@ -140,6 +140,44 @@ makes them wrong.
 
 With `--json`, the report is printed as JSON for scripts.
 
+### Limits
+
+`--limits` compares a report with a TOML file, and the command exits with status
+3 if a limit is exceeded. A test on the target can use it to catch code that
+became slower.
+
+```toml
+busy_percent = 40
+lost = 0
+
+[filter]
+max_us = 1600
+
+[tick]
+max_us = 12
+period_max_us = 1010
+```
+
+```
+$ flextrace record bluepill.elf -t 2
+$ flextrace report trace.ftr --limits limits.toml
+```
+
+A table is named after an event, by its name or ID. An event with limits that is
+missing from the recording also fails the check.
+
+| Limit | Applies to |
+| --- | --- |
+| `busy_percent`, `lost` | The recording, at the top of the file |
+| `self_percent`, `total_percent` | Spans |
+| `min_us`, `median_us`, `p99_us`, `max_us` | Length of spans |
+| `period_min_us`, `period_median_us`, `period_max_us` | Time between the starts of spans, or between marks |
+| `min`, `mean`, `max` | Values |
+| `count` | Number of events |
+
+`count`, `min`, `min_us` and `period_min_us` are lower limits. The others are
+upper limits.
+
 ## API
 
 | Function | Records | Perfetto shows |

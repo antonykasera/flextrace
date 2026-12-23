@@ -196,6 +196,61 @@ level [%]      4  -15  -7.5    0
             "min_us": 250, "median_us": 250, "p99_us": 250, "max_us": 250,
             "period_min_us": 1000, "period_median_us": 1000, "period_max_us": 1000})
 
+    def limits(self, text, *args):
+        path = os.path.join(self.dir, "limits.toml")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return self.run_tool("--limits", path, *args)
+
+    def test_limits_met(self):
+        r = self.limits("""
+            busy_percent = 25
+            lost = 0
+            [frame]
+            count = 4
+            max_us = 250
+            period_min_us = 1000
+            [level]
+            min = -15
+            max = 0.5
+            [4]
+            count = 1
+            """)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertTrue(r.stdout.endswith("\nLimits:    8 checked, 0 exceeded\n"))
+
+    def test_limits_exceeded(self):
+        for text, message in (
+                ("busy_percent = 24.5", "busy_percent is 25, above the limit of 24.5."),
+                ("[frame]\nmax_us = 249.9", "frame: max_us is 250, above the limit of 249.9."),
+                ("[frame]\nperiod_min_us = 1001",
+                 "frame: period_min_us is 1000, below the limit of 1001."),
+                ("[frame]\ncount = 5", "frame: count is 4, below the limit of 5."),
+                ("[level]\nmin = -10", "level: min is -15, below the limit of -10."),
+                ("[sync]\nperiod_max_us = 1", "sync: period_max_us could not be measured. "
+                                              "The recording has too few events."),
+                ("[filter]\nmax_us = 9", "filter: no events were recorded.")):
+            r = self.limits(text)
+            self.assertEqual((r.returncode, r.stderr), (3, f"flextrace: {message}\n"))
+            self.assertIn("1 checked, 1 exceeded", r.stdout)
+
+    def test_limits_with_json(self):
+        r = self.limits("[frame]\nmax_us = 1", "--json")
+        self.assertEqual(r.returncode, 3)
+        self.assertEqual(json.loads(r.stdout)["lost"], 0)
+
+    def test_limits_file_errors(self):
+        for text, message in (("a = ", "is not a valid TOML file"),
+                              ("load = 3", "load is not a limit. Use busy_percent, lost."),
+                              ("[frame]\nmax = 1", 'limits max of "frame"'),
+                              ("[frame]\nmax_ms = 1", "max_ms is not a limit"),
+                              ("[frame]\nmax_us = true", "max_us is not a number"),
+                              ("[frame]\nmax_us = nan", "max_us is not a number"),
+                              ("[none]\nmax_us = 1", 'no event named "none"')):
+            r = self.limits(text)
+            self.assertEqual(r.returncode, 1, text)
+            self.assertIn(message, r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
