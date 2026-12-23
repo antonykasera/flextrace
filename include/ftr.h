@@ -1,11 +1,11 @@
 /**
  * @file ftr.h
- * @brief Timestamped trace events in a RAM ring, read over SEGGER RTT
+ * @brief Trace events in a RAM buffer that a debugger reads over SEGGER RTT
  *
- * Events are 8 bytes. They can be recorded from thread mode and from
- * interrupts, except NMI and HardFault, which PRIMASK does not mask. When the
- * ring is full, new events are dropped, and the trace records how many were
- * lost. Define `FTR_DISABLE` for the whole build to compile the calls out.
+ * Events can be recorded from thread mode and from interrupts, except NMI and
+ * HardFault. When the buffer is full, new events are dropped and the trace
+ * records how many were lost. Define `FTR_DISABLE` for the whole build to
+ * compile the calls out.
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0
@@ -21,25 +21,23 @@
 extern "C" {
 #endif
 
-/** static inline with the always_inline attribute. */
-#define FTR_INLINE static inline __attribute__((always_inline))
-
-/**
- * @name Asserts
- * Programmer errors trap. Define `FTR_ASSERT_FAIL` to report them instead, or
- * `FTR_DISABLE_ASSERT` to compile the checks out.
- * @{
- */
-
 #ifndef FTR_ASSERT_FAIL
-/** Called on a failed assert; traps unless defined first. */
+/**
+ * Handler for failed argument checks, a trap by default. Define
+ * `FTR_DISABLE_ASSERT` to compile the checks out.
+ */
 #define FTR_ASSERT_FAIL(file, line) __builtin_trap()
 #endif
+
+/** Largest event ID. */
+#define FTR_ID_MAX 0x3CFFU
+
+/** @cond */
+#define FTR_INLINE static inline __attribute__((always_inline))
+
 #if defined(FTR_DISABLE_ASSERT) || defined(FTR_DISABLE)
-/** Calls `FTR_ASSERT_FAIL` when cond is false. */
 #define FTR_ASSERT(cond) ((void)0)
 #else
-/** Calls `FTR_ASSERT_FAIL` when cond is false. */
 #define FTR_ASSERT(cond)                                                       \
   do {                                                                         \
     if (!(cond)) {                                                             \
@@ -48,20 +46,12 @@ extern "C" {
   } while (0)
 #endif
 
-/** @} */
-
-/** Largest event ID; the format reserves the IDs above it. */
-#define FTR_ID_MAX 0x3CFFU
-
-/** @cond */
 #define FTR_ID_CONTROL 0x3FFFU
 #define FTR_KIND_MARK 0U
 #define FTR_KIND_BEGIN 1U
 #define FTR_KIND_END 2U
 #define FTR_KIND_VALUE 3U
-/** @endcond */
 
-/** @cond */
 #ifdef __cplusplus
 #define FTR_STATIC_ASSERT static_assert
 #else
@@ -72,7 +62,7 @@ extern "C" {
 #define FTR_STR(x) FTR_STR_(x)
 
 #if defined(__ELF__) && !defined(FTR_DISABLE)
-/* "i" needs extended asm, which would read a % in the text as an operand */
+/* The text goes in a basic asm statement, where % has no special meaning. */
 #define FTR_NOTE(id, text, unit, scale)                                        \
   __attribute__((used, section(".text.ftr_name"))) static void ftr_name_##id(  \
       void) {                                                                  \
@@ -92,18 +82,18 @@ extern "C" {
 
 /**
  * @name Event names
- * Placed at file scope. The text goes to a section of the ELF file that is not
- * loaded to the target. It must be a string literal without quotation marks or
- * backslashes.
+ * Used at file scope. The ID is an enumerator, a macro or an integer literal.
+ * The text is a string literal without quotation marks or backslashes. It is
+ * stored in the ELF file and is not loaded to the target.
  * @{
  */
 
-/** Name an event; id is an enumerator, a macro or an integer literal. */
+/** Name an event. */
 #define FTR_NAME(id, text) FTR_NOTE(id, text, "", "")
 
 /**
- * Name a value, with its unit and the decimal number that converts a sample to
- * that unit.
+ * Name a value and its unit. Samples are multiplied by scale, a decimal number,
+ * for display.
  */
 #define FTR_COUNTER(id, text, unit, scale)                                     \
   FTR_NOTE(id, text, unit, FTR_STR(scale))
@@ -117,10 +107,9 @@ extern "C" {
  *
  * On Armv7-M and Armv8-M Mainline this also starts the DWT cycle counter,
  * without resetting it. On a core with a data cache, buf and the section
- * `FTR_SECTION` must be in non-cacheable memory. A debugger reads past the
- * cache.
+ * `FTR_SECTION` must be in non-cacheable memory.
  *
- * @param buf      storage; must stay valid while tracing
+ * @param buf      must stay valid while tracing
  * @param size     bytes, a power of two from 32 to 2^30; holds size / 8 - 1
  *                 events
  * @param clock_hz frequency of the timestamps, above 0; the CPU clock with the
@@ -133,16 +122,16 @@ void ftr_write(uint32_t event);
 /** @endcond */
 
 /**
- * Count a SysTick interrupt. Called first in `SysTick_Handler` when timestamps
- * come from SysTick, which is the source on Armv6-M and Armv8-M Baseline, or
- * with `FTR_SYSTICK_TIME` defined. It has no effect with other sources.
+ * Count a SysTick interrupt. Must be the first call in `SysTick_Handler` on
+ * Armv6-M and Armv8-M Baseline, or when `FTR_SYSTICK_TIME` is defined. It has
+ * no effect with other time sources.
  */
 void ftr_tick(void);
 
 /**
- * Supplied by the application when `FTR_CUSTOM_TIME` is defined. It returns a
- * count that rises at a fixed rate and wraps at 2^32, and it runs with
- * interrupts masked.
+ * Time source supplied by the application when `FTR_CUSTOM_TIME` is defined. It
+ * must count up at a fixed rate and wrap at 2^32. It is called with interrupts
+ * masked.
  */
 uint32_t ftr_time(void);
 
@@ -170,13 +159,13 @@ FTR_INLINE void ftr_event(uint32_t kind, uint32_t id, uint16_t value) {
 /** Record a point in time. */
 FTR_INLINE void ftr_mark(uint32_t id) { ftr_event(FTR_KIND_MARK, id, 0U); }
 
-/** Open a span; the matching `ftr_end` has the same id. */
+/** Open a span, closed by `ftr_end` with the same id. */
 FTR_INLINE void ftr_begin(uint32_t id) { ftr_event(FTR_KIND_BEGIN, id, 0U); }
 
-/** Close the span opened last with this id. */
+/** Close the last span opened with this id. */
 FTR_INLINE void ftr_end(uint32_t id) { ftr_event(FTR_KIND_END, id, 0U); }
 
-/** Record a sample of a signal. */
+/** Record a sample. */
 FTR_INLINE void ftr_value(uint32_t id, int16_t value) {
   ftr_event(FTR_KIND_VALUE, id, (uint16_t)value);
 }
