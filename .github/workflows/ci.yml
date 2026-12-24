@@ -34,6 +34,14 @@ jobs:
       - name: CMake project
         run: make cmake-check
 
+      - name: Packets with flexutils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi
+          git clone -q --depth 1 --branch v0.21.0 https://github.com/antonykasera/flexlib.git build/flexlib
+          make packet-check HOST_CC=${{ matrix.cc }} FLEXLIB=build/flexlib
+
   arm:
     runs-on: ubuntu-24.04
     steps:
