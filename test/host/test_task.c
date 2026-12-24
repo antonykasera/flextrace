@@ -125,7 +125,7 @@ void test_task_rename(void) {
   ASSERT_EQ(strcmp(ftr_task_names[1], "a name of 21 le"), 0);
   ftr_task_rename(task, "short");
   ASSERT_EQ(strcmp(ftr_task_names[1], "short"), 0);
-  ASSERT_EQ(ftr_task_names[1][FTR_TASK_NAME - 1U], 0);
+  ASSERT_EQ(ftr_task_names[1][FTR_NAME_SIZE - 1U], 0);
   ftr_task_rename(0, "x");
   ASSERT_EQ(strcmp(ftr_task_names[2], "next"), 0);
 }

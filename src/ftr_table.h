@@ -33,18 +33,18 @@ static inline uint32_t ftr_table_take(uint8_t *taken, uint32_t *next,
   return number;
 }
 
-/* The names are random after power-up, and the host would list them. */
-static inline void ftr_table_clear(uint8_t *cleared, char *names, size_t size) {
+static inline void ftr_table_register(FTR_Names *table,
+                                      char (*entries)[FTR_NAME_SIZE],
+                                      uint32_t count, uint32_t id) {
 #ifdef FTR_NOINIT_SECTION
-  if (*cleared == 0U && ftr_info.recovered == 0U) {
-    *cleared = 1U;
-    memset(names, 0, size);
+  /* The names are random after power-up, and the host would list them. */
+  if (table->count == 0U && ftr_info.recovered == 0U) {
+    memset(entries, 0, count * FTR_NAME_SIZE);
   }
-#else
-  (void)cleared;
-  (void)names;
-  (void)size;
 #endif
+  table->entries = entries;
+  table->count = count;
+  table->id = id;
 }
 
 static inline void ftr_table_name(char *to, const char *name, uint32_t size) {

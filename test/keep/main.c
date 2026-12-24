@@ -141,26 +141,26 @@ static void test_recover_rejects(void) {
 }
 
 static void test_names(void) {
-  memset(ftr_task_names, 'x', 16U * FTR_TASK_NAME);
-  memset(ftr_queue_names, 'x', 16U * FTR_QUEUE_NAME);
-  ftr_info.recovered = 1U;
-  ASSERT_EQ(ftr_task_create("late"), 1);
-  ASSERT_EQ(ftr_queue_create(FTR_MUTEX), 1);
-  ftr_queue_rename(1U, "late");
-  ASSERT_EQ(ftr_task_names[0][0], 'x');
-  ASSERT_EQ(ftr_queue_names[0][0], 'x');
-  ASSERT_EQ(ftr_queue_names[0][15], 'x');
+  memset(ftr_task_names, 'x', 16U * FTR_NAME_SIZE);
+  memset(ftr_queue_names, 'x', 16U * FTR_NAME_SIZE);
   ftr_info.recovered = 0U;
-  ASSERT_EQ(ftr_task_create("a"), 2);
-  ASSERT_EQ(ftr_task_create("b"), 3);
-  ASSERT_EQ(ftr_queue_create(FTR_MUTEX), 2);
-  ASSERT_EQ(ftr_queue_create(FTR_QUEUE), 3);
-  ASSERT_EQ(ftr_task_names[0][0], 0);
-  ASSERT_EQ(ftr_task_names[1][0], 'a');
+  ASSERT_EQ(ftr_task_create("a"), 1);
+  ASSERT_EQ(ftr_task_create("b"), 2);
+  ASSERT_EQ(ftr_queue_create(FTR_MUTEX), 1);
+  ASSERT_EQ(ftr_queue_create(FTR_QUEUE), 2);
+  ASSERT_EQ(ftr_task_names[0][0], 'a');
   ASSERT_EQ(ftr_task_names[15][15], 0);
-  ASSERT_EQ(ftr_queue_names[0][15], 0);
-  ASSERT_EQ(ftr_queue_names[1][15], FTR_MUTEX);
+  ASSERT_EQ(ftr_queue_names[0][15], FTR_MUTEX);
   ASSERT_EQ(ftr_queue_names[15][0], 0);
+  ftr_info.recovered = 1U;
+  ftr_task_names[2][0] = 'x';
+  ftr_queue_names[2][0] = 'x';
+  ASSERT_EQ(ftr_task_create("late"), 3);
+  ASSERT_EQ(ftr_queue_create(FTR_MUTEX), 3);
+  ftr_queue_rename(3U, "late");
+  ASSERT_EQ(ftr_task_names[2][0], 'x');
+  ASSERT_EQ(ftr_queue_names[2][0], 'x');
+  ASSERT_EQ(ftr_queue_names[2][15], 0);
 }
 
 static void test_read(void) {

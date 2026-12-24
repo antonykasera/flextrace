@@ -56,12 +56,19 @@ typedef struct {
   uint32_t recovered;
 } FTR_Info;
 
-#define FTR_TASK_NAME 16U
-#define FTR_QUEUE_NAME 16U /* the name, a 0 and the type */
+#define FTR_NAME_SIZE 16U /* a queue has its type in the last byte */
+
+/* filled in when the first task or queue is created */
+typedef struct {
+  char (*entries)[FTR_NAME_SIZE];
+  uint32_t count;
+  uint32_t id;
+} FTR_Names;
 
 extern FTR_Rtt ftr_rtt;
 extern FTR_Info ftr_info;
-extern char ftr_task_names[][FTR_TASK_NAME];
-extern char ftr_queue_names[][FTR_QUEUE_NAME];
+extern FTR_Names ftr_names[2];
+extern char ftr_task_names[][FTR_NAME_SIZE];
+extern char ftr_queue_names[][FTR_NAME_SIZE];
 
 #endif /* FTR_RTT_H */

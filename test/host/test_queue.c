@@ -112,7 +112,7 @@ void test_queue_numbers(void) {
   }
 
   Queue_t extra = create(queueQUEUE_TYPE_BASE, 1), *none = &extra;
-  char before[SLOTS][FTR_QUEUE_NAME];
+  char before[SLOTS][FTR_NAME_SIZE];
   memcpy(before, ftr_queue_names, sizeof before);
   ASSERT_EQ(none->uxQueueNumber, 0);
   traceQUEUE_REGISTRY_ADD(none, "x");

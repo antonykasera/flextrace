@@ -27,6 +27,7 @@ _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
 FTR_KEPT_DATA FTR_Rtt ftr_rtt;
 /* The startup code must clear ftr_info, because its mask enables the writer. */
 FTR_PROBE_DATA FTR_Info ftr_info;
+FTR_Names ftr_names[2];
 
 #ifndef FTR_KEEP_LATEST
 static uint32_t lost;

@@ -20,16 +20,15 @@
 _Static_assert(FTR_QUEUES >= 1 && FTR_QUEUES <= 0xFF,
                "FTR_QUEUES out of range");
 
-#define TYPE (FTR_QUEUE_NAME - 1U)
+#define TYPE (FTR_NAME_SIZE - 1U)
 
-FTR_KEPT_DATA _Alignas(4) char ftr_queue_names[FTR_QUEUES][FTR_QUEUE_NAME];
+FTR_KEPT_DATA _Alignas(4) char ftr_queue_names[FTR_QUEUES][FTR_NAME_SIZE];
 
 static uint8_t taken[FTR_QUEUES];
 static uint32_t next;
-static uint8_t cleared;
 
 uint32_t ftr_queue_create(FTR_QueueType type) {
-  ftr_table_clear(&cleared, ftr_queue_names[0], sizeof ftr_queue_names);
+  ftr_table_register(&ftr_names[1], ftr_queue_names, FTR_QUEUES, FTR_ID_QUEUE);
   uint32_t queue = ftr_table_take(taken, &next, FTR_QUEUES);
   ftr_queue_rename(queue, "");
   if (queue != 0U && ftr_info.recovered == 0U) {
