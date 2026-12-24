@@ -6,7 +6,8 @@
 
 Event tracing for Cortex-M microcontrollers. The firmware records timestamped
 events in a RAM buffer, and a debug probe reads them over SEGGER RTT while the
-core runs. The `flextrace` command shows them on a timeline in
+core runs. Without a probe, the application can send them over USB, a UART or a
+network. The `flextrace` command shows them on a timeline in
 [Perfetto](https://ui.perfetto.dev). Written in C11 with no allocation.
 
 ## Quick start
@@ -180,7 +181,8 @@ flextrace record firmware.elf --tcp 192.168.1.20:5000 -t 2 --open
 
 The packets also contain the clock and the names of tasks and queues. A checksum
 detects damaged packets, and Perfetto shows how many events were lost with them.
-The recording ends when the target is reset.
+The recording ends when the target is reset. Recordings over USB have been tested
+with an STM32F103 and Linux.
 
 With `FTR_KEEP_LATEST`, `ftr_packet` returns 0 until the trace is stopped. After
 `ftr_recover` has returned true, the packets contain the events from before the
