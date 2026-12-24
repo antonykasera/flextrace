@@ -47,6 +47,7 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   FTR_ASSERT(buf != NULL);
   FTR_ASSERT(size >= 32U && size <= (1UL << 30) && (size & (size - 1U)) == 0U);
   FTR_ASSERT(clock_hz != 0U);
+  FTR_ASSERT(ftr_limit_works());
   uint32_t key = ftr_lock();
   ftr_clock_start();
   buf[size / 4U - 1U] = 0U; /* the recorder also reads the previous event */
@@ -94,6 +95,7 @@ static uint32_t put(uint32_t mask, uint32_t wr, uint32_t time, uint32_t event) {
 
 /* upper is 0 except for 32-bit samples */
 FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
+  FTR_ASSERT(ftr_may_record());
   uint32_t key = ftr_lock();
   uint32_t mask = ftr_info.mask;
   uint32_t wr = ftr_rtt.up.wr;

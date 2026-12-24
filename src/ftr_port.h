@@ -10,9 +10,57 @@
 #define FTR_PORT_H
 
 #include "ftr.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 #if defined(__arm__)
+
+#ifdef FTR_BASEPRI
+
+#if defined(__ARM_ARCH_6M__) || defined(__ARM_ARCH_8M_BASE__)
+#error "FTR_BASEPRI requires a Cortex-M3 or later. The M0, M0+ and M23 have no BASEPRI register."
+#endif
+
+#include "ftr_priority.h"
+
+_Static_assert((FTR_BASEPRI) > 0 && (FTR_BASEPRI) <= 0xFF,
+               "FTR_BASEPRI out of range");
+
+FTR_INLINE uint32_t ftr_lock(void) {
+  uint32_t basepri;
+  __asm volatile("mrs %0, basepri\n\tmsr basepri_max, %1"
+#if defined(__ARM_ARCH_7EM__)
+                 "\n\tisb" /* Cortex-M7 erratum 837070 */
+#endif
+                 : "=&r"(basepri)
+                 : "r"(FTR_BASEPRI)
+                 : "memory");
+  return basepri;
+}
+
+FTR_INLINE void ftr_unlock(uint32_t basepri) {
+  __asm volatile("msr basepri, %0" ::"r"(basepri) : "memory");
+}
+
+/* The core ignores the priority bits that it does not implement. */
+FTR_INLINE bool ftr_limit_works(void) {
+  uint32_t primask, basepri, limit;
+  __asm volatile("mrs %0, primask\n\tcpsid i\n\tmrs %1, basepri\n\t"
+                 "msr basepri, %3\n\tmrs %2, basepri\n\t"
+                 "msr basepri, %1\n\tmsr primask, %0"
+                 : "=&r"(primask), "=&r"(basepri), "=&r"(limit)
+                 : "r"(FTR_BASEPRI)
+                 : "memory");
+  return limit == (FTR_BASEPRI);
+}
+
+FTR_INLINE bool ftr_may_record(void) {
+  uint32_t exception;
+  __asm volatile("mrs %0, ipsr" : "=r"(exception));
+  return ftr_priority_allows(exception, FTR_BASEPRI);
+}
+
+#else
 
 FTR_INLINE uint32_t ftr_lock(void) {
   uint32_t primask;
@@ -24,12 +72,19 @@ FTR_INLINE void ftr_unlock(uint32_t primask) {
   __asm volatile("msr primask, %0" ::"r"(primask) : "memory");
 }
 
+FTR_INLINE bool ftr_limit_works(void) { return true; }
+FTR_INLINE bool ftr_may_record(void) { return true; }
+
+#endif
+
 FTR_INLINE void ftr_barrier(void) { __asm volatile("dmb" ::: "memory"); }
 
 #else
 
 FTR_INLINE uint32_t ftr_lock(void) { return 0U; }
 FTR_INLINE void ftr_unlock(uint32_t primask) { (void)primask; }
+FTR_INLINE bool ftr_limit_works(void) { return true; }
+FTR_INLINE bool ftr_may_record(void) { return true; }
 FTR_INLINE void ftr_barrier(void) { __asm volatile("" ::: "memory"); }
 
 #endif
@@ -49,6 +104,7 @@ FTR_INLINE uint32_t ftr_now(void) { return ftr_time(); }
 
 FTR_INLINE void ftr_clock_start(void) {}
 FTR_INLINE void ftr_clock_tick(void) {
+  FTR_ASSERT(ftr_may_record());
   uint32_t key = ftr_lock();
   ftr_systick_tick();
   ftr_unlock(key);

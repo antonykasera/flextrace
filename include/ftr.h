@@ -2,8 +2,9 @@
  * @file ftr.h
  * @brief Trace events in a RAM buffer that a debugger reads over SEGGER RTT
  *
- * Events can be recorded from thread mode and from interrupts, except NMI and
- * HardFault. Define `FTR_DISABLE` for the whole build to compile the calls out.
+ * Events can be recorded from thread mode and from interrupts, except NMI,
+ * HardFault and interrupts above `FTR_BASEPRI`. Define `FTR_DISABLE` for the
+ * whole build to compile the calls out.
  *
  * Copyright (c) 2026 Antony Kasera
  * SPDX-License-Identifier: Apache-2.0

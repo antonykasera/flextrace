@@ -61,7 +61,7 @@ single-check:
 	./$(SINGLE)/cxx
 	! nm $(SINGLE)/c $(SINGLE)/cxx | grep ftr_
 
-CPUS       = m0 m0plus m3 m4 m7 m33 m55
+CPUS       = m0 m0plus m3 m4 m7 m33 m55 m3_limit m7_limit
 CPU_m0     = -mcpu=cortex-m0 -mfloat-abi=soft
 CPU_m0plus = -mcpu=cortex-m0plus -mfloat-abi=soft
 CPU_m3     = -mcpu=cortex-m3 -mfloat-abi=soft
@@ -69,6 +69,8 @@ CPU_m4     = -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16
 CPU_m7     = -mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16
 CPU_m33    = -mcpu=cortex-m33 -mfloat-abi=hard -mfpu=fpv5-sp-d16
 CPU_m55    = -mcpu=cortex-m55 -mfloat-abi=hard
+CPU_m3_limit = $(CPU_m3) -DFTR_BASEPRI=0x50
+CPU_m7_limit = $(CPU_m7) -DFTR_BASEPRI=0x50
 CROSS_OBJS = $(foreach c,$(CPUS),$(LIB_SRCS:%.c=$(BUILD)/cross/$(c)/%.o))
 
 define CROSS_RULE
@@ -96,6 +98,7 @@ lint:
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_CUSTOM_TIME $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_SYSTICK_TIME $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_KEEP_LATEST $(LIB_SRCS)
+	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_BASEPRI=0x50 -DFTR_SYSTICK_TIME $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_NOINIT_SECTION='".noinit"' $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_SECTION='".trace"' $(LIB_SRCS)
 	$(ARM_CC) $(CPU_m3) -mthumb $(LINT) -DFTR_DISABLE_ASSERT $(LIB_SRCS)

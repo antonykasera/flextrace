@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With `FTR_BASEPRI`, interrupts above a chosen priority stay enabled while an event is written. The longest latency of such an interrupt on an STM32F103 is 19 cycles instead of 58.
 - `flextrace info` and `flextrace report` no longer fail on Windows if the output is redirected and a name contains characters outside the code page. These characters are printed as `?`.
 - On Windows, Ctrl-C stops the `flextrace` command while it waits for Perfetto to load the trace.
 
