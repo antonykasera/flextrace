@@ -154,6 +154,7 @@ fields:
 | 4 | Frequency of the timestamps in Hz |
 | 2 | Event ID of a task or queue, or 0 without a name |
 | 16 | Entry of `ftr_task_names` or `ftr_queue_names` |
+| 4 | Number of events in the buffer |
 
 The first packet has type 1, and another one follows after eight packets with
 events. The names are sent in turn.

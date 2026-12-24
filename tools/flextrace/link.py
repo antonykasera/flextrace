@@ -16,7 +16,7 @@ from .errors import ToolError
 
 INFO, RECOVERED, SECOND_HALF, END, START = 0x01, 0x10, 0x20, 0x40, 0x80
 HEADER = struct.Struct("<BH")  # flags, number of events sent before the packet
-SETTINGS = struct.Struct("<BIH16s")  # format, clock, ID and entry of a name
+SETTINGS = struct.Struct("<BIH16sI")  # format, clock, ID and entry of a name, events in the buffer
 TIMEOUT = 0.05
 
 
@@ -85,6 +85,7 @@ class Packets:
         self.clock = self.next = None  # next is the expected number of events sent
         self.damaged = self.lost = 0
         self.recovered = False
+        self.waiting = 0  # events in the buffer when the recording started
         self.finished = False
         self.reason = None  # why the recording ended before the user stopped it
         self.start = time.monotonic_ns()
@@ -122,8 +123,12 @@ class Packets:
             self._end("The connection was closed, which ended the recording.")
         ns = time.monotonic_ns() - self.start
         *frames, self.rest = (self.rest + data).split(b"\0")
-        packets = [self._packet(frame) for frame in frames]
-        return [(None if self.recovered else ns, p) for p in packets if p]
+        chunks = []
+        for data in map(self._packet, frames):
+            old = len(data) if self.recovered else self.waiting * capture.RECORD
+            self.waiting = max(0, self.waiting - len(data) // capture.RECORD)
+            chunks += [(None, data[:old]), (ns, data[old:])]
+        return [(t, d) for t, d in chunks if d]
 
     def _end(self, reason=None):
         self.finished, self.reason = True, reason
@@ -147,7 +152,7 @@ class Packets:
         self.next = sent
         self.recovered = bool(flags & RECOVERED)
         if flags & INFO:
-            self._settings(data)
+            self._settings(data, first)
             return b""
         self.next = sent + len(data) // capture.RECORD
         if flags & END:
@@ -160,8 +165,10 @@ class Packets:
             self.lost = 0
         return data
 
-    def _settings(self, data):
-        version, self.clock, ident, entry = SETTINGS.unpack(data)
+    def _settings(self, data, first):
+        version, self.clock, ident, entry, waiting = SETTINGS.unpack(data)
+        if first:
+            self.waiting = waiting
         if version > capture.KEEP_LATEST:
             raise ToolError(capture.newer_format("The firmware uses trace format", version,
                                                  capture.KEEP_LATEST))

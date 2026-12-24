@@ -73,11 +73,12 @@ static void test_events(void) {
   for (uint32_t i = 0; i < 9U; i++) {
     ftr_mark(i);
   }
-  ASSERT_EQ(receive(), 26);
+  ASSERT_EQ(receive(), 30);
   ASSERT_EQ(raw[0], INFO | START);
   ASSERT_EQ(raw[3], 4);
   ASSERT_EQ(raw[4] | raw[5] << 8 | raw[6] << 16 | raw[7] << 24, 72000000);
   ASSERT_EQ(name_id(), 0);
+  ASSERT_EQ(raw[26] | raw[27] << 8 | raw[28] << 16 | raw[29] << 24, 9);
   ASSERT_EQ(receive(), 59);
   ASSERT_EQ(raw[0], 0);
   ASSERT_EQ(sent(), 0);

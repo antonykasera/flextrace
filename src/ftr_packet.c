@@ -66,18 +66,23 @@ static uint32_t next_name(char *entry) {
   return 0U;
 }
 
-static size_t info_packet(uint8_t *dst, uint8_t *raw) {
-  uint32_t clock = ftr_info.clock_hz;
-  raw[HEADER] = (uint8_t)ftr_info.format;
+static void put_u32(uint8_t *dst, uint32_t v) {
   for (uint32_t i = 0; i < 4U; i++) {
-    raw[HEADER + 1U + i] = (uint8_t)(clock >> (8U * i));
+    dst[i] = (uint8_t)(v >> (8U * i));
   }
+}
+
+static size_t info_packet(uint8_t *dst, uint8_t *raw) {
+  raw[HEADER] = (uint8_t)ftr_info.format;
+  put_u32(raw + HEADER + 1U, ftr_info.clock_hz);
   char entry[FTR_NAME_SIZE] = {0};
   uint32_t id = next_name(entry);
   raw[HEADER + 5U] = (uint8_t)id;
   raw[HEADER + 6U] = (uint8_t)(id >> 8);
   memcpy(raw + HEADER + 7U, entry, FTR_NAME_SIZE);
-  return finish(dst, raw, INFO, HEADER + 7U + FTR_NAME_SIZE);
+  uint32_t held = (ftr_rtt.up.wr - ftr_rtt.up.rd) & (ftr_rtt.up.size - 1U);
+  put_u32(raw + HEADER + 7U + FTR_NAME_SIZE, held / 8U);
+  return finish(dst, raw, INFO, HEADER + 11U + FTR_NAME_SIZE);
 }
 
 size_t ftr_packet(void *dst) {
