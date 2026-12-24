@@ -48,6 +48,7 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
   FTR_ASSERT(clock_hz != 0U);
   uint32_t key = ftr_lock();
   ftr_clock_start();
+  buf[size / 4U - 1U] = 0U; /* the recorder also reads the previous event */
   /* a debugger ignores the block while the ID is missing */
   memset(&ftr_rtt, 0, sizeof ftr_rtt);
   ftr_barrier();

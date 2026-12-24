@@ -52,7 +52,9 @@ void test_before_init(void) {
 }
 
 void test_init(void) {
+  memset(ring, 0xFF, sizeof ring);
   ftr_init(ring, sizeof ring, CLOCK);
+  ASSERT_EQ(ring[7], 0);
   ASSERT_EQ(memcmp(ftr_rtt.id, "SEGGER RTT\0\0\0\0\0", 16), 0);
   ASSERT_EQ(ftr_rtt.n_up, 1);
   ASSERT_EQ(ftr_rtt.n_down, 0);
