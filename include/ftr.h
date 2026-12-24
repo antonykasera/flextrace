@@ -216,15 +216,19 @@ FTR_INLINE void ftr_begin_arg(uint32_t id, uint16_t arg) {
 /** Close the last span opened with this id. */
 FTR_INLINE void ftr_end(uint32_t id) { ftr_event(FTR_KIND_END, id, 0U); }
 
-/** Record a sample. */
-FTR_INLINE void ftr_value(uint32_t id, int16_t value) {
-  ftr_event(FTR_KIND_VALUE, id, (uint16_t)value);
-}
-
 /** Record a 32-bit sample. It takes the space of two events in the buffer. */
 FTR_INLINE void ftr_value32(uint32_t id, int32_t value) {
   FTR_ASSERT(id <= FTR_ID_MAX);
   ftr_write32((FTR_KIND_VALUE << 30) | (id << 16), (uint32_t)value);
+}
+
+/** Record a sample. It takes the space of two events if it exceeds 16 bits. */
+FTR_INLINE void ftr_value(uint32_t id, int32_t value) {
+  if ((uint32_t)value + 0x8000U <= 0xFFFFU) {
+    ftr_event(FTR_KIND_VALUE, id, (uint16_t)value);
+  } else {
+    ftr_value32(id, value);
+  }
 }
 
 /** Open a span named after the running interrupt handler. */

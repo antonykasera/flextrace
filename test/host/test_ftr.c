@@ -117,6 +117,22 @@ void test_value32(void) {
   ASSERT_EQ(e[1].event, event(3, 0x3BFF, 0xFFFE));
 }
 
+void test_value_ranges(void) {
+  static const int32_t values[] = {32767,  -32768,    32768,
+                                   -32769, INT32_MAX, INT32_MIN};
+  Event e[4];
+  for (uint32_t i = 0; i < 6U; i++) {
+    uint32_t v = (uint32_t)values[i];
+    ftr_init(ring, sizeof ring, CLOCK);
+    ftr_value(3, values[i]);
+    ASSERT_EQ(drain(e, 4), i < 2U ? 1 : 2);
+    ASSERT_EQ(e[i < 2U ? 0 : 1].event, event(3, 3, v & 0xFFFFU));
+    if (i >= 2U) {
+      ASSERT_EQ(e[0].event, event(3, 0x3FFF, v >> 16));
+    }
+  }
+}
+
 void test_value32_lost(void) {
   Event e[4];
   ftr_init(ring, sizeof ring, CLOCK);

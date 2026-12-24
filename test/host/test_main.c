@@ -28,6 +28,7 @@ void test_init(void);
 void test_events(void);
 void test_arguments(void);
 void test_value32(void);
+void test_value_ranges(void);
 void test_value32_lost(void);
 void test_span(void);
 void test_isr(void);
@@ -59,6 +60,7 @@ int main(void) {
   TEST_RUN(test_events);
   TEST_RUN(test_arguments);
   TEST_RUN(test_value32);
+  TEST_RUN(test_value_ranges);
   TEST_RUN(test_value32_lost);
   TEST_RUN(test_span);
   TEST_RUN(test_isr);

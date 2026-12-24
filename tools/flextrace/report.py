@@ -210,7 +210,7 @@ def text(report):
                    ("Min us", "period_min_us", ".2f"), ("Median us", "period_median_us", ".2f"),
                    ("Max us", "period_max_us", ".2f"))
     values = [{**e, "name": Event(e["name"], e["unit"]).label()} for e in report["values"]]
-    lines += table("Values", values, COUNT, ("Min", "min", "g"), ("Mean", "mean", ".4g"),
+    lines += table("Values", values, COUNT, ("Min", "min", "g"), ("Mean", "mean", ".6g"),
                    ("Max", "max", "g"))
     return "\n".join(lines)
 
