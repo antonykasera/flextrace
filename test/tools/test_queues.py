@@ -64,6 +64,14 @@ class Report(unittest.TestCase):
                          {QUEUE: ("samples", 2, 1, 1, 2), SEM: ("ready", 1, 1, 0, 1)})
         self.assertEqual((got["mutexes"], got["spans"], got["marks"]), ([], [], []))
 
+    def test_reset(self):
+        got = analyze(record((0, BEGIN, QUEUE, 1), (1, BEGIN, QUEUE, 2), (2, VALUE, QUEUE, 0),
+                             (3, BEGIN, QUEUE, 1)))
+        self.assertEqual(figures(got["queues"], "count", "taken", "max_items"), {QUEUE: (3, 0, 2)})
+        items = [e["args"]["items"] for e in chrome.convert(load(record(
+            (0, BEGIN, QUEUE, 1), (2, VALUE, QUEUE, 0)))) if e["ph"] == "C"]
+        self.assertEqual(items, [1, 0])
+
     def test_queue_filled_before_the_recording(self):
         got = analyze(record((0, BEGIN, QUEUE, 9), ns=None),
                       record((1, END, QUEUE, 4), (2, END, QUEUE, 3)))

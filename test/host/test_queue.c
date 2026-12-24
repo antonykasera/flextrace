@@ -14,6 +14,8 @@
 #include <string.h>
 
 #define SLOTS 16U
+#define pdFALSE 0
+#define pdTRUE 1
 
 enum {
   queueQUEUE_TYPE_BASE,
@@ -86,6 +88,10 @@ void test_queues(void) {
   traceQUEUE_SEND(q);
   ASSERT_EQ(next(), event(1, q, 1));
 
+  traceENTER_xQueueGenericReset(q, pdFALSE);
+  ASSERT_EQ(next(), event(3, q, 0));
+  traceENTER_xQueueGenericReset(q, pdTRUE);
+  ASSERT_EQ(next(), 0);
   traceBLOCKING_ON_QUEUE_RECEIVE(q);
   ASSERT_EQ(next(), event(0, q, 0));
   traceBLOCKING_ON_QUEUE_PEEK(q);

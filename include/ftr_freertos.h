@@ -74,6 +74,13 @@
 #define traceQUEUE_REGISTRY_ADD(q, name)                                       \
   ftr_queue_rename((uint32_t)(q)->uxQueueNumber, name)
 
+#define traceENTER_xQueueGenericReset(q, is_new)                               \
+  do {                                                                         \
+    if ((is_new) == pdFALSE) {                                                 \
+      ftr_queue_set((uint32_t)(q)->uxQueueNumber, 0U);                         \
+    }                                                                          \
+  } while (0)
+
 #define traceQUEUE_SEND(q)                                                     \
   ftr_queue_added((uint32_t)(q)->uxQueueNumber,                                \
                   (uint32_t)(q)->uxMessagesWaiting, (uint32_t)(q)->uxLength)

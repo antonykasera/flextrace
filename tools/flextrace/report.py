@@ -157,6 +157,8 @@ class Trace:
             if begin is not None:
                 held[ident] = begin
             return
+        if kind == VALUE:  # the queue was reset
+            return
         items = value + (kind == END)
         self.items[ident] = max(items, self.items.get(ident, 0))
         if kind == END:

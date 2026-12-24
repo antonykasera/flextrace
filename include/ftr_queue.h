@@ -50,6 +50,10 @@ FTR_INLINE void ftr_queue_taken(uint32_t queue, uint32_t count) {
   ftr_queue_event(FTR_KIND_END, queue, count - 1U);
 }
 
+FTR_INLINE void ftr_queue_set(uint32_t queue, uint32_t count) {
+  ftr_queue_event(FTR_KIND_VALUE, queue, count);
+}
+
 FTR_INLINE void ftr_queue_mark(uint32_t queue, uint32_t value) {
   ftr_queue_event(FTR_KIND_MARK, queue, value);
 }
