@@ -151,9 +151,10 @@ def launch(program, args):
                "-c", f"tcl_port {port}"]
     with tempfile.TemporaryFile() as log:
         try:
-            # Ctrl-C would also stop OpenOCD in the same session
-            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                       start_new_session=True)
+            # Ctrl-C would also stop OpenOCD in the same session, or process group on Windows
+            process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         except FileNotFoundError:
             raise ToolError(f"{program} was not found. Install OpenOCD 0.12 or later, or pass its "
                             "path with --openocd.") from None
