@@ -368,9 +368,9 @@ is shown by number, such as `IRQ 28`.
 | Cortex-M0, M0+, M23 | SysTick |
 
 With SysTick, the application calls `ftr_tick()` as the first statement of its
-`SysTick_Handler`. `clock_hz` is the frequency at which SysTick counts. If
-interrupts are masked for longer than a SysTick period, the timestamps fall
-behind by the missed periods.
+`SysTick_Handler`. `clock_hz` is the frequency at which SysTick counts. If the
+handler is delayed for longer than a SysTick period, the timestamps fall behind by
+the missed periods.
 
 With `FTR_CUSTOM_TIME`, timestamps come from `uint32_t ftr_time(void)`, which
 the application defines. Projects that stop SysTick can use it.

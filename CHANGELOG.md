@@ -8,6 +8,9 @@
 - `ftr_read()` moves events from the buffer to the application.
 - `ftr_stop()` stops the trace and `ftr_start()` continues it. Perfetto marks the point where the trace continues.
 - In Perfetto, lost events and the start of the recording are shown in a track named `recording`.
+- With timestamps from SysTick, an event recorded by an interrupt before `SysTick_Handler` calls `ftr_tick()` could be one period early. This is fixed.
+- `flextrace record` could skip the oldest event if the buffer contained data from before `ftr_init`. This is fixed.
+- `flextrace convert` and `flextrace report` use less memory. The conversion of 2 million events takes about 100 MB instead of 840 MB.
 - The Zephyr module has the option `CONFIG_FLEXTRACE_KEEP_LATEST`.
 - Firmware built with `FTR_KEEP_LATEST` has trace format 5. The `flextrace` command must be updated to record it.
 
