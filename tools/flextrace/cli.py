@@ -6,6 +6,7 @@
 
 import argparse
 import collections
+import io
 import itertools
 import json
 import math
@@ -258,6 +259,9 @@ def parser():
 
 
 def main(argv=None):
+    # on Windows, redirected output uses a code page that lacks most characters
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")
     args = parser().parse_args(argv)
     try:
         args.run(args)

@@ -217,6 +217,15 @@ Events:    2, 4 lost
     7          1  event 7
 """)
 
+    def test_names_outside_the_code_page(self):
+        path = self.capture(record(1, (0, 0, 1, 0)))
+        names_file = self.file("n.txt", "1 R \u2126\n".encode())
+        r = subprocess.run([sys.executable, "-B", TOOL, "report", path, "--names", names_file],
+                           capture_output=True, text=True,
+                           env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertIn("\nR ?", r.stdout)
+
     def test_info_of_events_lost_before_the_recording(self):
         r = self.run_tool(self.capture(record(None, (0, 0, 1, 0)),
                                        record(1, (9, 0, fd.ID_CONTROL, 4), (9, 0, 1, 0)),

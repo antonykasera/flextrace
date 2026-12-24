@@ -1,5 +1,9 @@
 # flextrace changelog
 
+## Unreleased
+
+- `flextrace info` and `flextrace report` no longer fail on Windows if the output is redirected and a name contains characters outside the code page. These characters are printed as `?`.
+
 ## v0.5.1 (2026-12-24)
 
 - `flextrace record` removes the events from before the recording if events were lost after them. Perfetto used to show a gap as long as the time since the previous recording.
