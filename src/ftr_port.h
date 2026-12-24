@@ -48,7 +48,11 @@ FTR_INLINE uint32_t ftr_now(void) { return ftr_time(); }
 #include "ftr_systick.h"
 
 FTR_INLINE void ftr_clock_start(void) {}
-FTR_INLINE void ftr_clock_tick(void) { ftr_systick_tick(); }
+FTR_INLINE void ftr_clock_tick(void) {
+  uint32_t key = ftr_lock();
+  ftr_systick_tick();
+  ftr_unlock(key);
+}
 FTR_INLINE uint32_t ftr_now(void) { return ftr_systick_now(); }
 
 #else
