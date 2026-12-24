@@ -6,7 +6,6 @@
 
 import binascii
 import os
-import signal
 import socket
 import struct
 import subprocess
@@ -18,6 +17,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, "..", "..", "tools")
 sys.path.insert(0, TOOLS)
+import ctrl_c  # noqa: E402
 from flextrace import capture  # noqa: E402
 from flextrace.capture import ID_CONTROL, MARK, VALUE  # noqa: E402
 from flextrace.link import END, INFO, RECOVERED, SECOND_HALF, START  # noqa: E402
@@ -56,14 +56,15 @@ class Link(unittest.TestCase):
     def start(self, *args):
         return subprocess.Popen(
             [sys.executable, "-B", os.path.join(TOOLS, "flextrace"), "record", PROGRAM, "-o",
-             self.output, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+             self.output, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            creationflags=ctrl_c.FLAGS)
 
     def finish(self, process):
         out, err = process.communicate(timeout=20)
         self.assertNotIn("Traceback", err)
         return process.returncode, out, err
 
-    def tcp(self, *args, data=(), stop=None):
+    def tcp(self, *args, data=(), stop=False):
         with socket.create_server(("127.0.0.1", 0)) as server:
             process = self.start("--tcp", f"127.0.0.1:{server.getsockname()[1]}", *args)
             client, _ = server.accept()
@@ -74,7 +75,7 @@ class Link(unittest.TestCase):
                 if stop:
                     self.assertIn("Press Ctrl-C to stop.", process.stdout.readline())
                     time.sleep(0.2)
-                    process.send_signal(stop)
+                    ctrl_c.send(process)
                 if stop or args:
                     return self.finish(process)
             return self.finish(process)
@@ -149,7 +150,7 @@ class Link(unittest.TestCase):
             self.assertEqual([ns for ns, *_ in capture.read(self.output).records()], [None, None])
 
     def test_interrupt_and_until(self):
-        code, _, err = self.tcp(data=[info() + marks(0, 5)], stop=signal.SIGINT)
+        code, _, err = self.tcp(data=[info() + marks(0, 5)], stop=True)
         self.assertEqual((code, err, len(self.records())), (0, "", 1))
         code, _, err = self.tcp("--until", "1", data=[info() + marks(0, 5, 6)])
         self.assertEqual((code, err, len(self.records())), (0, "", 1))
@@ -180,10 +181,13 @@ class Link(unittest.TestCase):
         self.assertIn("no valid packets", error("-t", "0.2", data=[b"text\0\0\x03\xff\xff\0"]))
         self.assertIn("trace format 9", error("-t", "0.4", data=[info(version=9)]))
         self.assertIn("No server answered", error("--tcp", "localhost:1"))
+        self.assertIn("--reset needs a debug probe", error("--tcp", "localhost:1", "--reset"))
+        if sys.platform == "win32":
+            self.assertIn("Serial ports are not supported", error("--serial", "COM1"))
+            return
         self.assertIn("is not a serial port", error("--serial", os.devnull))
         self.assertIn("/none: No such file", error("--serial", "/none"))
         self.assertIn("baud rate 7 is not", error("--serial", os.devnull, "--baud", "7"))
-        self.assertIn("--reset needs a debug probe", error("--tcp", "localhost:1", "--reset"))
 
     @unittest.skipUnless(PACKETS, "needs the program from make packet-check")
     def test_packets_of_the_firmware(self):

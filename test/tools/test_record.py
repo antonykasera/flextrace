@@ -6,7 +6,6 @@
 
 import json
 import os
-import signal
 import struct
 import subprocess
 import sys
@@ -17,10 +16,12 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, "..", "..", "tools")
 sys.path.insert(0, TOOLS)
+import ctrl_c  # noqa: E402
 from flextrace import capture, record  # noqa: E402
 from flextrace.elf import Elf  # noqa: E402
 
 PROGRAM = os.environ["FTR_STREAM"]
+OPENOCD = os.path.join(HERE, "fake_openocd" + (".cmd" if sys.platform == "win32" else ".py"))
 SYMBOLS = Elf(PROGRAM).symbols
 INFO, RTT, TASKS, QUEUES = (SYMBOLS[s][0] for s in (
     "ftr_info", "ftr_rtt", "ftr_task_names", "ftr_queue_names"))
@@ -42,8 +43,9 @@ class Record(unittest.TestCase):
         fake = json.dumps(dict(fake, tools=TOOLS, elf=PROGRAM, memory=memory))
         return subprocess.Popen(
             [sys.executable, "-B", os.path.join(TOOLS, "flextrace"), "record", elf,
-             "-o", self.output, "--openocd", os.path.join(HERE, "fake_openocd.py"), *args],
+             "-o", self.output, "--openocd", OPENOCD, *args],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            creationflags=ctrl_c.FLAGS,
             env=dict(os.environ, FTR_FAKE=fake, PYTHONDONTWRITEBYTECODE="1"))
 
     def run_tool(self, *args, **fake):
@@ -166,7 +168,7 @@ class Record(unittest.TestCase):
         process = self.start(stream=[event(1, 1)])
         process.stdout.readline()
         time.sleep(0.5)
-        process.send_signal(signal.SIGINT)
+        ctrl_c.send(process)
         out, err = process.communicate(timeout=20)
         self.assertEqual((process.returncode, err), (0, ""))
         self.assertEqual(len(self.times()[0]), 1)
@@ -199,7 +201,7 @@ class Record(unittest.TestCase):
             process.stdout.readline()
             if stop[0] == "Ctrl-C":
                 time.sleep(0.5)
-                process.send_signal(signal.SIGINT)
+                ctrl_c.send(process)
             _, err = process.communicate(timeout=20)
             self.assertEqual((process.returncode, err), (0, ""))
             self.assertEqual([i for *_, i, _ in capture.read(self.output).records()], [6])
@@ -247,7 +249,10 @@ class Record(unittest.TestCase):
         self.assertIn("trace format 7", self.error(memory=VALID | {INFO + 4: 7}))
         self.assertIn("clock_hz", self.error(memory=VALID | {INFO + 8: 0}))
         self.assertIn("No events arrived", self.error("-t", "0.2"))
-        self.assertIn("does not contain flextrace", self.error(elf=sys.executable))
+        other = self.output + ".elf"
+        with open(PROGRAM, "rb") as f, open(other, "wb") as g:
+            g.write(f.read().replace(b"ftr_info", b"xyz_info"))
+        self.assertIn("does not contain flextrace", self.error(elf=other))
         self.assertIn('no event named "x"', self.error("--until", "x"))
 
     def test_probe_messages(self):

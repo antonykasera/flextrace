@@ -265,10 +265,11 @@ url = sys.argv[1].partition("#!/?url=")[2]
 with urllib.request.urlopen(url) as r:
     print(r.headers["Access-Control-Allow-Origin"], r.read().decode())
 """)
+        browser = f"{sys.executable} {page} %s".replace("\\", "/")
         r = subprocess.run([sys.executable, "-B", TOOL, "convert", "--open", "--clock", "1e6",
                             self.file("t.bin", pack((0, 0, 1, 0)))], capture_output=True,
                            text=True, timeout=20,
-                           env=dict(os.environ, BROWSER=f"{sys.executable} {page} %s"))
+                           env=dict(os.environ, BROWSER=browser))
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         self.assertIn('https://ui.perfetto.dev {"', r.stdout)
 
@@ -292,6 +293,7 @@ class Library(unittest.TestCase):
         with open(os.path.join(ROOT, "include", "ftr_version.h"), encoding="utf-8") as f:
             self.assertIn(f"#define FLEXTRACE_VERSION \"{flextrace.__version__}\"", f.read())
 
+    @unittest.skipUnless(sys.platform == "linux", "runs a Linux program")
     def test_stream(self):
         program = os.environ["FTR_STREAM"]
         data = subprocess.run([program], capture_output=True, check=True).stdout

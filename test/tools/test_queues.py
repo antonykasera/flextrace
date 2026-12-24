@@ -126,11 +126,12 @@ bus          1           30.00        30.00      1         9.00
 
     def test_limits(self):
         got = analyze(record(*WAITS, (100, BEGIN, QUEUE, 3), (101, MARK, QUEUE, FULL)))
-        with tempfile.NamedTemporaryFile("w", suffix=".toml") as f:
-            f.write("[samples]\nfailed = 0\nmax_items = 3\n"
-                    "[bus]\nhold_max_us = 29\nwaits = 1\nwait_max_us = 9\n")
-            f.flush()
-            self.assertEqual(limits.check(got, f.name, EVENTS), (5, [
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "limits.toml")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("[samples]\nfailed = 0\nmax_items = 3\n"
+                        "[bus]\nhold_max_us = 29\nwaits = 1\nwait_max_us = 9\n")
+            self.assertEqual(limits.check(got, path, EVENTS), (5, [
                 "samples: failed is 1, above the limit of 0.",
                 "bus: hold_max_us is 30, above the limit of 29."]))
 
