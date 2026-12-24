@@ -1,6 +1,6 @@
 # flextrace changelog
 
-## Unreleased
+## v0.5.0 (2026-12-24)
 
 - With `FTR_KEEP_LATEST`, new events replace the oldest ones when the buffer is full. `flextrace record` waits for `ftr_stop()` and saves the last events before it.
 - `ftr_recover()` keeps the events from before a watchdog reset or a fault. `flextrace record` saves them after the reset.

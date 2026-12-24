@@ -633,7 +633,7 @@ files. [docs/cubemx.md](docs/cubemx.md) has the steps for an STM32CubeMX project
 
 ```sh
 git submodule add https://github.com/antonykasera/flextrace.git lib/flextrace
-git -C lib/flextrace checkout v0.4.0
+git -C lib/flextrace checkout v0.5.0
 ```
 
 Make:
