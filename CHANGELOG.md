@@ -1,6 +1,6 @@
 # flextrace changelog
 
-## Unreleased
+## v0.5.1 (2026-12-24)
 
 - `flextrace record` removes the events from before the recording if events were lost after them. Perfetto used to show a gap as long as the time since the previous recording.
 
