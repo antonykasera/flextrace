@@ -335,7 +335,7 @@ int32_t halve(int32_t x) {
 
 `ftr_start` and the functions that record events can be called from thread mode
 and from interrupts, except NMI and HardFault. They mask interrupts while they
-write an event.
+write an event, as described in [Interrupt latency](#interrupt-latency).
 
 `ftr_stop()` stops the trace and `ftr_start()` continues it. The events in between
 are discarded, and Perfetto shows a mark where the trace continues. All handlers
@@ -390,6 +390,41 @@ The DWT counter stops while the core sleeps in WFI on some devices.
 On a Cortex-M7 or M55 with the data cache enabled, the probe can read data that
 the cache has not written back. Place the buffer in non-cacheable memory, and
 set `FTR_SECTION` to a linker section in such memory.
+
+## Interrupt latency
+
+By default, all interrupts are masked while an event is written. With
+`FTR_BASEPRI`, interrupts above a chosen priority stay enabled, such as the
+current loop of a motor controller. Define it for the whole build:
+
+```make
+CFLAGS += -DFTR_BASEPRI=0x50
+```
+
+The value is written to the `BASEPRI` register, which has the priority in its
+upper bits. On a device with four priority bits, `0x50` is priority 5 in
+`NVIC_SetPriority`.
+
+Interrupts with a lower priority value than `FTR_BASEPRI` are not delayed. They
+can call `ftr_stop`, but must not record events or call `ftr_start` or
+`ftr_tick`. An assertion fails if they do, or if the device does not implement
+all bits of the value.
+
+With FreeRTOS, use the value of `configMAX_SYSCALL_INTERRUPT_PRIORITY`. The
+Cortex-M0, M0+ and M23 have no `BASEPRI` register, and the build fails on them if
+`FTR_BASEPRI` is defined.
+
+The time from a timer event to the start of its interrupt handler was measured
+on a clone of the STM32F103C8 at 72 MHz. Meanwhile, the main loop and another
+interrupt recorded events.
+
+| Build | Shortest (cycles) | Longest (cycles) |
+| --- | --: | --: |
+| Default | 14 | 58 |
+| `FTR_BASEPRI` | 14 | 19 |
+
+The interrupt had the highest priority. With `FTR_BASEPRI`, an event takes up to
+5 cycles more in the main loop and 17 cycles more in an interrupt handler.
 
 ## FreeRTOS
 
@@ -563,6 +598,7 @@ flextrace record build/zephyr/zephyr.elf -t 2 --open
 | --- | --- |
 | `CONFIG_FLEXTRACE_BUFFER_SIZE` | Size of the event buffer, 4096 bytes by default |
 | `CONFIG_FLEXTRACE_KEEP_LATEST` | Replaces the oldest events when the buffer is full, off by default |
+| `CONFIG_FLEXTRACE_ZERO_LATENCY` | Keeps zero-latency interrupts enabled while an event is written, off by default. These interrupts are not recorded. |
 | `CONFIG_FLEXTRACE_THREADS` | Records threads and interrupts, on by default with `CONFIG_TRACING_USER` |
 | `CONFIG_FLEXTRACE_MAX_THREADS` | Number of threads with a name, 16 by default |
 | `CONFIG_FLEXTRACE_KERNEL_TIME` | Takes timestamps from `k_cycle_get_32`, on by default for cores without a DWT counter |
@@ -618,6 +654,7 @@ Define these macros for the whole build:
 | --- | --- |
 | `FTR_DISABLE` | Compiles the trace calls out |
 | `FTR_KEEP_LATEST` | Replaces the oldest events when the buffer is full. See [Latest events](#latest-events). |
+| `FTR_BASEPRI` | Keeps interrupts above a priority enabled while an event is written. See [Interrupt latency](#interrupt-latency). |
 | `FTR_SYSTICK_TIME` | Takes timestamps from SysTick on cores with a DWT counter |
 | `FTR_CUSTOM_TIME` | Takes timestamps from the application's `ftr_time` |
 | `FTR_SECTION` | Linker section of the control block, such as `".dtcm"`, `.bss` by default |
