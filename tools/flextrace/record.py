@@ -15,20 +15,15 @@ from . import capture, names, openocd
 from .errors import ToolError
 
 MAGIC = 0x49525446  # "FTRI"
-KEEP_LATEST = 5  # format of firmware built with FTR_KEEP_LATEST
 ENTRY = 16  # bytes per entry in ftr_task_names and ftr_queue_names
-QUEUE_TYPES = {1: "queue", 2: "semaphore", 3: "mutex"}
 HEADER_ROOM = 180  # bytes that an entry can take in the header of a capture
+LINK_NAMES = 128  # names that fit in the header of a capture from a link
 CPUID = 0xE000ED00
 CORES = {0xC20: "M0", 0xC60: "M0+", 0xC21: "M1", 0xC23: "M3", 0xC24: "M4", 0xC27: "M7",
          0xD20: "M23", 0xD21: "M33", 0xD22: "M55", 0xD23: "M85", 0xD24: "M52"}
 
 NO_EVENTS = ("No events arrived. Check that the firmware reaches its ftr_begin, ftr_mark or "
              "ftr_value calls.")
-
-
-def text(entry):
-    return entry.split(b"\0")[0].decode(errors="replace")
 
 
 class Target:
@@ -66,9 +61,9 @@ class Target:
                 raise ToolError("The firmware has not called ftr_init. Call it before the first "
                                 "event, or record from the reset with --reset.")
             time.sleep(0.02)
-        if version > KEEP_LATEST:
-            raise ToolError(f"The firmware uses trace format {version}, and this version of "
-                            f"flextrace reads formats up to {KEEP_LATEST}. Update flextrace.")
+        if version > capture.KEEP_LATEST:
+            raise ToolError(capture.newer_format("The firmware uses trace format", version,
+                                                 capture.KEEP_LATEST))
         if clock == 0:
             raise ToolError("The clock_hz argument of ftr_init is 0. Pass the frequency of the "
                             "timestamps.")
@@ -97,17 +92,11 @@ class Target:
                                                                              *words)), 1)
 
     def names(self):
-        events = {}
-        for number, (entry,) in self.table("ftr_task_names"):
-            name = text(entry)
-            if name:
-                events[names.ID_TASK + number] = names.Event(name)
-        for number, (entry,) in self.table("ftr_queue_names"):
-            kind = QUEUE_TYPES.get(entry[-1])
-            if kind:
-                events[names.ID_QUEUE + number] = names.Event(text(entry) or f"{kind} {number}",
-                                                              type=kind)
-        return events
+        return {base + number: names.from_entry(base + number, entry)
+                for name, base in (("ftr_task_names", names.ID_TASK),
+                                   ("ftr_queue_names", names.ID_QUEUE))
+                for number, (entry,) in self.table(name)
+                if (entry[-1] in names.QUEUE_TYPES if base == names.ID_QUEUE else entry[0])}
 
     def pending(self):
         """Return the bytes in the buffer and the bytes to skip before the first whole event."""
@@ -149,6 +138,8 @@ class Target:
 
 
 class Stream:
+    ended = False
+
     def __init__(self, target):
         server = target.server
         self.buffered, self.skip = target.pending()
@@ -202,12 +193,12 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
     if reset:
         target.reset()
     version, clock = target.wait_for_init()
-    keep = version == KEEP_LATEST
+    keep = version == capture.KEEP_LATEST
     if keep and until is not None:
         raise ToolError("--until cannot be used with FTR_KEEP_LATEST. Call ftr_stop in the "
                         "firmware after the event.")
     info = {"program": os.path.basename(elf.path), "core": target.core(),
-            "recorded": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+            "recorded": now()}
     recovered = target.recovered()
     if recovered and not target.pending()[0]:
         raise ToolError("The events from before the reset have already been saved. Reset the "
@@ -231,17 +222,36 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
                    if ident != capture.ID_CONTROL), 0, None
 
     events = {**events, **target.names()}
-    stream = Stream(target)
+    return save(Stream(target), target.names, target.slots() * HEADER_ROOM, output, clock, events,
+                info, seconds, until)
+
+
+def record_link(packets, program, output, events, seconds=None, until=None):
+    """Write a capture file from packets and return (events, lost, seconds)."""
+    packets.wait_for_clock(seconds)
+    print(f"Recording {program}, timestamps at {packets.clock / 1e6:g} MHz."
+          + (" The events are from before the last reset." if packets.recovered else "")
+          + ("" if seconds else " Press Ctrl-C to stop."), flush=True)
+    info = {"program": program, "recorded": now()}
+    return save(packets, lambda: packets.names, LINK_NAMES * HEADER_ROOM, output, packets.clock,
+                events, info, seconds, until)
+
+
+def now():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def save(stream, get_names, room, output, clock, events, info, seconds, until):
     count = lost = 0
     live = False  # true after the first event recorded since the start
     writer = None
     begin = time.monotonic()
     try:
         done = False
-        while not done and (seconds is None or time.monotonic() - begin < seconds):
+        while not (done or stream.ended) and (
+                seconds is None or time.monotonic() - begin < seconds):
             for ns, data in stream.read():
-                writer = writer or capture.Writer(output, clock, events, info,
-                                                  target.slots() * HEADER_ROOM)
+                writer = writer or capture.Writer(output, clock, events, info, room)
                 for at in range(4, len(data), capture.RECORD):
                     event, = struct.unpack_from("<I", data, at)
                     ident, kind = event >> 16 & 0x3FFF, event >> 30
@@ -262,7 +272,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         if writer:
             try:
                 # tasks and queues can have been created during the recording
-                writer.rename({**events, **target.names()})
+                writer.rename({**events, **get_names()})
             except ToolError:
                 pass
             writer.close()

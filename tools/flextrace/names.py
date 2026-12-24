@@ -16,6 +16,7 @@ SECTION = ".ftr_names"
 ID_QUEUE = 0x3C00
 ID_TASK = 0x3D00
 ID_EXCEPTION = 0x3E00
+QUEUE_TYPES = {1: "queue", 2: "semaphore", 3: "mutex"}
 EXCEPTIONS = {2: "NMI", 3: "HardFault", 4: "MemManage", 5: "BusFault", 6: "UsageFault",
               7: "SecureFault", 11: "SVCall", 12: "DebugMonitor", 14: "PendSV", 15: "SysTick"}
 
@@ -63,6 +64,15 @@ def handlers(elf):
         if len(functions) == 1 and uses[address] == 1:
             found[number] = functions[0]
     return found
+
+
+def from_entry(ident, entry):
+    """Return the event for 16 bytes of ftr_task_names or ftr_queue_names."""
+    name = entry.split(b"\0")[0].decode(errors="replace")
+    if ident >= ID_TASK:
+        return Event(name)
+    kind = QUEUE_TYPES.get(entry[-1], "queue")
+    return Event(name or f"{kind} {ident - ID_QUEUE}", type=kind)
 
 
 def lookup(ident, events):

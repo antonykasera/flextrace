@@ -15,6 +15,7 @@ from .names import Event
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
 FORMAT = 4
+KEEP_LATEST = 5  # format of firmware built with FTR_KEEP_LATEST
 CHUNK = struct.Struct("<QI")  # arrival time in nanoseconds, number of bytes
 BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
@@ -22,6 +23,11 @@ RECORD = 8
 MAX_LATENCY = 0.05  # seconds that a record may take to reach the host
 MARK, BEGIN, END, VALUE = range(4)
 ID_CONTROL = 0x3FFF
+
+
+def newer_format(subject, version, known):
+    return (f"{subject} {version}, and this version of flextrace reads formats up to {known}. "
+            "Update flextrace.")
 
 
 def is_upper(event):
@@ -127,8 +133,7 @@ def read(path, clock=None):
     try:
         header = json.loads(line)
         if header["format"] > FORMAT:
-            raise ToolError(f"{path} has capture format {header['format']}, and this version of "
-                            f"flextrace reads formats up to {FORMAT}. Update flextrace.")
+            raise ToolError(newer_format(f"{path} has capture format", header["format"], FORMAT))
         clock = float(clock or header["clock_hz"])
         if not (math.isfinite(clock) and clock > 0):
             raise ValueError

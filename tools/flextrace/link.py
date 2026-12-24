@@ -1,0 +1,172 @@
+# @file link.py
+# @brief Receives the packets of ftr_packet from a serial port or over TCP
+#
+# Copyright (c) 2026 Antony Kasera
+# SPDX-License-Identifier: Apache-2.0
+
+import binascii
+import os
+import select
+import socket
+import struct
+import time
+
+from . import capture, names
+from .errors import ToolError
+
+INFO, RECOVERED, SECOND_HALF, END, START = 0x01, 0x10, 0x20, 0x40, 0x80
+HEADER = struct.Struct("<BH")  # flags, number of events sent before the packet
+SETTINGS = struct.Struct("<BIH16s")  # format, clock, ID and entry of a name
+TIMEOUT = 0.05
+
+
+class SerialPort:
+    def __init__(self, path, baud):
+        try:
+            import termios
+        except ImportError:
+            raise ToolError("Serial ports are not supported on this system. Forward the port over "
+                            "TCP and use --tcp.") from None
+        speed = getattr(termios, f"B{baud}", None)
+        if speed is None:
+            raise ToolError(f"The baud rate {baud} is not supported on this system.")
+        self.fd = os.open(path, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            control = termios.CS8 | termios.CREAD | termios.CLOCAL
+            special = termios.tcgetattr(self.fd)[6]
+            termios.tcsetattr(self.fd, termios.TCSANOW, [0, 0, control, 0, speed, speed, special])
+        except termios.error:
+            os.close(self.fd)
+            raise ToolError(f"{path} is not a serial port.") from None
+
+    def recv(self, size):
+        if not select.select([self.fd], [], [], TIMEOUT)[0]:
+            raise TimeoutError
+        return os.read(self.fd, size)
+
+    def close(self):
+        os.close(self.fd)
+
+
+def connect(address):
+    host, _, port = address.rpartition(":")
+    try:
+        sock = socket.create_connection((host, int(port)), 5)
+    except (ValueError, OSError, OverflowError):
+        raise ToolError(f"No server answered at {address}. Pass the host and the port of the "
+                        "program that sends the packets.") from None
+    sock.settimeout(TIMEOUT)
+    return sock
+
+
+def decode(frame):
+    """Return the bytes of a COBS frame without its checksum, or None if it is damaged."""
+    out, at = b"", 0
+    while at < len(frame):
+        code = frame[at]
+        out += frame[at + 1:at + code]
+        at += code
+        if at < len(frame):
+            out += b"\0"
+    data, crc = out[:-2], out[-2:]
+    if len(data) < HEADER.size or binascii.crc_hqx(data, 0xFFFF).to_bytes(2, "little") != crc:
+        return None
+    return data
+
+
+class Packets:
+    """The trace from a link, with a control record where events are missing."""
+
+    def __init__(self, port):
+        self.port = port
+        self.rest = b""
+        self.held = []
+        self.names = {}
+        self.clock = self.next = None  # next is the expected number of events sent
+        self.damaged = self.lost = 0
+        self.recovered = False
+        self.finished = False
+        self.reason = None  # why the recording ended before the user stopped it
+        self.start = time.monotonic_ns()
+
+    @property
+    def ended(self):
+        return self.finished and not self.held
+
+    def wait_for_clock(self, seconds):
+        begin = time.monotonic()
+        while self.clock is None and not self.finished:
+            if seconds is not None and time.monotonic() - begin > seconds:
+                break
+            self.held += self._receive()
+        if self.clock is None:
+            raise ToolError("The received data contains no valid packets. Check the baud rate and "
+                            "that the firmware sends the output of ftr_packet."
+                            if self.damaged else
+                            "No packets arrived. Check that the firmware calls ftr_packet and "
+                            "sends the result.")
+
+    def read(self):
+        """Return the records that arrived, as [(nanoseconds or None, bytes)]."""
+        chunks, self.held = self.held, []
+        return chunks or self._receive()
+
+    def _receive(self):
+        try:
+            data = self.port.recv(1 << 16)
+        except TimeoutError:
+            return []
+        except OSError:
+            data = b""
+        if not data:
+            self._end("The connection was closed, which ended the recording.")
+        ns = time.monotonic_ns() - self.start
+        *frames, self.rest = (self.rest + data).split(b"\0")
+        packets = [self._packet(frame) for frame in frames]
+        return [(None if self.recovered else ns, p) for p in packets if p]
+
+    def _end(self, reason=None):
+        self.finished, self.reason = True, reason
+
+    def _packet(self, frame):
+        packet = decode(frame)
+        if packet is None:
+            self.damaged += 1
+            return b""
+        flags, sent = HEADER.unpack_from(packet)
+        data = packet[HEADER.size:]
+        if self.next is not None and flags & START:
+            self._end("The target was reset, which ended the recording.")
+        if self.recovered and not flags & RECOVERED:
+            self._end()
+        if self.finished:
+            return b""
+        first = self.next is None
+        gap = 0 if first else (sent - self.next) & 0xFFFF
+        self.lost += gap
+        self.next = sent
+        self.recovered = bool(flags & RECOVERED)
+        if flags & INFO:
+            self._settings(data)
+            return b""
+        self.next = sent + len(data) // capture.RECORD
+        if flags & END:
+            self._end()
+        if flags & SECOND_HALF and (first or self.lost):
+            data = data[capture.RECORD:]
+        if self.lost and data:
+            mark = capture.MARK << 30 | capture.ID_CONTROL << 16 | self.lost & 0xFFFF
+            data = data[:4] + struct.pack("<I", mark) + data
+            self.lost = 0
+        return data
+
+    def _settings(self, data):
+        version, self.clock, ident, entry = SETTINGS.unpack(data)
+        if version > capture.KEEP_LATEST:
+            raise ToolError(capture.newer_format("The firmware uses trace format", version,
+                                                 capture.KEEP_LATEST))
+        if ident:
+            self.names[ident] = names.from_entry(ident, entry)
+
+    def close(self):
+        self.port.close()

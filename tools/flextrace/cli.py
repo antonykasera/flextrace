@@ -11,7 +11,7 @@ import math
 import os
 import sys
 
-from . import __version__, capture, chrome, limits, names, openocd, perfetto, record, report
+from . import __version__, capture, chrome, limits, link, names, openocd, perfetto, record, report
 from .elf import Elf
 from .errors import ToolError
 from .tracker import is_queue, is_task
@@ -79,20 +79,32 @@ def cmd_record(args):
         raise ToolError(f"{elf.path} does not contain flextrace. {NO_TRACE}")
     events = names.from_elf(elf)
     until = names.find(args.until, events) if args.until else None
-    if args.server:
-        server = openocd.join(args.server)
+    if args.serial or args.tcp:
+        if args.reset:
+            raise ToolError("--reset needs a debug probe. Remove it, or record without --serial "
+                            "and --tcp.")
+        port = link.SerialPort(args.serial, args.baud) if args.serial else link.connect(args.tcp)
+        packets = link.Packets(port)
+        count, lost, seconds = record.record_link(packets, os.path.basename(elf.path), args.output,
+                                                  events, args.seconds, until)
+        if packets.reason:
+            warn(packets.reason)
     else:
-        server = openocd.start(args.openocd, args.probe, args.speed, args.openocd_config)
-    try:
-        count, lost, seconds = record.record(elf, server, args.output, events, args.seconds,
-                                             until, args.reset)
-    finally:
-        server.close()
+        if args.server:
+            server = openocd.join(args.server)
+        else:
+            server = openocd.start(args.openocd, args.probe, args.speed, args.openocd_config)
+        try:
+            count, lost, seconds = record.record(elf, server, args.output, events, args.seconds,
+                                                 until, args.reset)
+        finally:
+            server.close()
     print(f"Wrote {args.output}, {count} events"
           + (f" in {seconds:.1f} s." if seconds is not None else "."))
     if lost:
-        warn(f"{lost} events were lost because the buffer was full. "
-             "Enlarge the buffer or record fewer events.")
+        warn(f"{lost} events were lost because the buffer was full"
+             + (" or packets were damaged. " if args.serial or args.tcp else ". ")
+             + "Enlarge the buffer or record fewer events.")
     cap = capture.read(args.output)
     check_clock(cap)
     if args.open:
@@ -176,8 +188,8 @@ def parser():
     ap.add_argument("--version", action="version", version=f"flextrace {__version__}")
     sub = ap.add_subparsers(required=True, metavar="COMMAND")
 
-    text = ("Record events from a running target through OpenOCD. The target keeps running "
-            "unless --reset is given.")
+    text = ("Record events from a running target through a debug probe and OpenOCD, or from a "
+            "serial port or a TCP server. The target keeps running unless --reset is given.")
     p = sub.add_parser("record", help="record events from a target", description=text)
     p.add_argument("elf", help="the ELF file of the program on the target")
     p.add_argument("-o", "--output", metavar="FILE", default="trace.ftr",
@@ -198,6 +210,13 @@ def parser():
                         "in place of --probe and --speed (can be repeated)")
     p.add_argument("--server", metavar="HOST:PORT",
                    help="use the Tcl port of an OpenOCD that is already running")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--serial", metavar="PORT",
+                       help="receive packets of ftr_packet from this serial port")
+    group.add_argument("--tcp", metavar="HOST:PORT",
+                       help="receive packets of ftr_packet from this server")
+    p.add_argument("--baud", type=int, default=115200, metavar="RATE",
+                   help="baud rate of the serial port (default: %(default)s)")
     p.set_defaults(run=cmd_record)
 
     text = "Convert a capture to Chrome trace JSON, which ui.perfetto.dev opens."

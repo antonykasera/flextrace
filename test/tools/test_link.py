@@ -1,0 +1,189 @@
+# @file test_link.py
+# @brief Tests for recordings from a serial port and over TCP
+#
+# Copyright (c) 2026 Antony Kasera
+# SPDX-License-Identifier: Apache-2.0
+
+import binascii
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.join(HERE, "..", "..", "tools")
+sys.path.insert(0, TOOLS)
+from flextrace import capture  # noqa: E402
+from flextrace.capture import ID_CONTROL, MARK, VALUE  # noqa: E402
+from flextrace.link import END, INFO, RECOVERED, SECOND_HALF, START  # noqa: E402
+
+PACKETS = os.environ.get("FTR_PACKETS")
+PROGRAM = os.environ.get("FTR_STREAM", PACKETS)
+
+
+def frame(flags, sent, data=b""):
+    raw = struct.pack("<BH", flags, sent) + data
+    raw += binascii.crc_hqx(raw, 0xFFFF).to_bytes(2, "little")
+    return b"".join(bytes([len(part) + 1]) + part for part in raw.split(b"\0")) + b"\0"
+
+
+def info(sent=0, flags=0, ident=0, entry=b"", version=4):
+    return frame(INFO | flags, sent, struct.pack("<BIH16s", version, 1_000_000, ident, entry))
+
+
+def events(sent, *records, flags=0):
+    return frame(flags, sent, b"".join(
+        struct.pack("<II", t, kind << 30 | ident << 16 | value)
+        for t, kind, ident, value in records))
+
+
+def marks(sent, *times, flags=0):
+    return events(sent, *((t, MARK, 1, 0) for t in times), flags=flags)
+
+
+class Link(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.output = os.path.join(tmp.name, "t.ftr")
+
+    def start(self, *args):
+        return subprocess.Popen(
+            [sys.executable, "-B", os.path.join(TOOLS, "flextrace"), "record", PROGRAM, "-o",
+             self.output, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def finish(self, process):
+        out, err = process.communicate(timeout=20)
+        self.assertNotIn("Traceback", err)
+        return process.returncode, out, err
+
+    def tcp(self, *args, data=(), stop=None):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            process = self.start("--tcp", f"127.0.0.1:{server.getsockname()[1]}", *args)
+            client, _ = server.accept()
+            with client:
+                for part in data:
+                    client.sendall(part)
+                    time.sleep(0.05)
+                if stop:
+                    self.assertIn("Press Ctrl-C to stop.", process.stdout.readline())
+                    time.sleep(0.2)
+                    process.send_signal(stop)
+                if stop or args:
+                    return self.finish(process)
+            return self.finish(process)
+
+    def records(self):
+        return [r[2:] for r in capture.read(self.output).records()]
+
+    def test_events_and_names(self):
+        task = struct.pack("16s", b"control")
+        queue = struct.pack("15sB", b"", 3)
+        data = info(ident=0x3D01, entry=task) + marks(0, 5, 6) + info(2, 0, 0x3C02, queue)
+        code, out, err = self.tcp("-t", "0.4", data=[data[:20], data[20:], marks(2, 9)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("timestamps at 1 MHz.\n", out)
+        self.assertIn("3 events in", out)
+        cap = capture.read(self.output)
+        self.assertEqual([(ns is not None, t) for ns, t, *_ in cap.records()],
+                         [(True, 0), (True, 1), (True, 4)])
+        self.assertEqual((cap.events[0x3D01].name, cap.events[0x3C02].name,
+                          cap.events[0x3C02].type), ("control", "mutex 2", "mutex"))
+        self.assertEqual(cap.events[0x3D01].type, "")
+
+    def test_joins_a_running_stream(self):
+        half = events(65534, (7, VALUE, 5, 1), (8, MARK, 1, 0), flags=SECOND_HALF)
+        code, _, err = self.tcp("-t", "0.4", data=[marks(65533, 1)[4:], half, info(0), marks(0, 9)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.records(), [(MARK, 1, 0), (MARK, 1, 0)])
+        self.assertNotIn(0, capture.read(self.output).events)
+
+    def test_damaged_packets(self):
+        damaged = bytearray(marks(1, 2, 3))
+        damaged[8] ^= 4
+        half = events(3, (4, VALUE, 5, 1), (5, MARK, 1, 0), flags=SECOND_HALF)
+        code, _, err = self.tcp("-t", "0.4", data=[info(), marks(0, 1), damaged, half])
+        self.assertEqual(code, 0)
+        self.assertIn("2 events were lost because the buffer was full or packets were damaged", err)
+        self.assertEqual(self.records(), [(MARK, 1, 0), (MARK, ID_CONTROL, 2), (MARK, 1, 0)])
+
+    def test_loss_before_an_info_packet(self):
+        self.tcp("-t", "0.4", data=[info(65535), marks(65535, 1), info(3), marks(3, 9),
+                                        marks(4, 9)])
+        self.assertEqual(self.records(), [(MARK, 1, 0), (MARK, ID_CONTROL, 3), (MARK, 1, 0),
+                                          (MARK, 1, 0)])
+
+    def test_reset_and_closed_connection(self):
+        code, _, err = self.tcp(data=[info(0, START), marks(0, 5), info(0, START), marks(0, 1)])
+        self.assertEqual((code, err), (
+            0, "flextrace: The target was reset, which ended the recording.\n"))
+        self.assertEqual(self.records(), [(MARK, 1, 0)])
+        code, _, err = self.tcp(data=[info(), marks(0, 5)])
+        self.assertEqual((code, err), (
+            0, "flextrace: The connection was closed, which ended the recording.\n"))
+        self.assertEqual(self.records(), [(MARK, 1, 0)])
+
+    def test_recovered_events(self):
+        for last in frame(RECOVERED | END, 2), info(2) + marks(2, 1):
+            code, out, err = self.tcp("-t", "60", data=[
+                info(0, RECOVERED | START) + marks(0, 5, 6, flags=RECOVERED) + last])
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("The events are from before the last reset.\n", out)
+            self.assertEqual([ns for ns, *_ in capture.read(self.output).records()], [None, None])
+
+    def test_interrupt_and_until(self):
+        code, _, err = self.tcp(data=[info() + marks(0, 5)], stop=signal.SIGINT)
+        self.assertEqual((code, err, len(self.records())), (0, "", 1))
+        code, _, err = self.tcp("--until", "1", data=[info() + marks(0, 5, 6)])
+        self.assertEqual((code, err, len(self.records())), (0, "", 1))
+
+    @unittest.skipIf(sys.platform == "win32", "needs a pseudo terminal")
+    def test_serial_port(self):
+        import pty
+        import termios
+        host, device = pty.openpty()
+        process = self.start("--serial", os.ttyname(device), "--baud", "230400", "-t", "0.6")
+        time.sleep(0.4)
+        self.assertEqual(termios.tcgetattr(device)[4], termios.B230400)
+        os.write(host, info() + marks(0, 0x11, 0x0A0D, 0x1303))
+        code, _, err = self.finish(process)
+        os.close(host)
+        os.close(device)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual([t for _, t, *_ in capture.read(self.output).records()],
+                         [0, 0x0A0D - 0x11, 0x1303 - 0x11])
+
+    def test_messages(self):
+        def error(*args, data=None):
+            code, _, err = self.finish(self.start(*args)) if data is None else self.tcp(
+                *args, data=data)
+            self.assertEqual(code, 1, err)
+            return err
+        self.assertIn("No packets arrived", error("-t", "0.2", data=[b""]))
+        self.assertIn("no valid packets", error("-t", "0.2", data=[b"text\0\0\x03\xff\xff\0"]))
+        self.assertIn("trace format 9", error("-t", "0.4", data=[info(version=9)]))
+        self.assertIn("No server answered", error("--tcp", "localhost:1"))
+        self.assertIn("is not a serial port", error("--serial", os.devnull))
+        self.assertIn("/none: No such file", error("--serial", "/none"))
+        self.assertIn("baud rate 7 is not", error("--serial", os.devnull, "--baud", "7"))
+        self.assertIn("--reset needs a debug probe", error("--tcp", "localhost:1", "--reset"))
+
+    @unittest.skipUnless(PACKETS, "needs the program from make packet-check")
+    def test_packets_of_the_firmware(self):
+        data = subprocess.check_output([PACKETS, "stream"])
+        code, _, err = self.tcp(data=[data])
+        self.assertEqual(code, 0, err)
+        got = self.records()
+        self.assertEqual([v for kind, ident, v in got if ident == 1], list(range(2000)))
+        self.assertEqual([v for kind, ident, v in got if ident == 2],
+                         [i * 70000 for i in range(2000)])
+        self.assertEqual(capture.read(self.output).events[0x3D01].name, "control")
+
+
+if __name__ == "__main__":
+    unittest.main()
