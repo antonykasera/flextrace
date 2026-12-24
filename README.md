@@ -209,26 +209,26 @@ in `examples/bluepill` gives this output:
 $ flextrace report trace.ftr
 Program:   bluepill.elf
 Core:      Cortex-M3
-Recorded:  2026-12-23T17:19:29+03:00
-Duration:  9.992 s
-Events:    26989, 0 lost
+Recorded:  2026-12-24T02:20:21+03:00
+Duration:  9.991 s
+Events:    26987, 0 lost
 Busy:      25.9%
 
 Spans            Count  Self %  Total %   Min us  Median us   P99 us   Max us
-filter             999    15.2     15.3  1527.62    1527.62  1527.62  1527.62
-draw               999     9.6      9.6     8.25     965.25  1922.62  1922.62
-SysTick_Handler   9993     0.9      0.9     9.00       9.00     9.00    10.38
-frame              999     0.2     25.2  1559.50    2516.50  3473.88  3473.88
+filter             999    15.2     15.3  1527.25    1527.25  1527.25  1527.25
+draw               999     9.6      9.7     8.12     964.88  1921.88  1921.88
+SysTick_Handler   9992     0.9      0.9     8.88       8.88     8.88    10.38
+frame              999     0.2     25.2  1558.62    2515.38  3472.38  3472.38
 
 Time between starts  Count      Min us   Median us      Max us
-filter                 999    10000.00    10000.00    10000.00
-draw                   999    10000.00    10000.00    10000.00
-SysTick_Handler       9993      997.38     1000.00     1002.62
-frame                  999    10000.00    10000.00    10000.00
+filter                 999     9999.75    10000.00    10000.25
+draw                   999     9999.75    10000.00    10000.25
+SysTick_Handler       9992      999.00     1000.00     1001.00
+frame                  999     9999.75    10000.00    10000.25
 peak                    10  1000000.00  1000000.00  1000000.00
 
-Values    Count  Min   Mean  Max
-load [%]    999    0  24.98   50
+Values    Count  Min    Mean  Max
+load [%]    999    0  25.017   50
 ```
 
 | Figure | Meaning |
@@ -299,8 +299,8 @@ upper limits.
 | `ftr_mark(id)` | A point in time | An instant |
 | `ftr_begin_arg(id, arg)` | The start of a span, with an argument | A slice with the argument in its details |
 | `ftr_mark_arg(id, arg)` | A point in time, with an argument | An instant with the argument in its details |
-| `ftr_value(id, value)` | An `int16_t` sample | A counter |
-| `ftr_value32(id, value)` | An `int32_t` sample | A counter |
+| `ftr_value(id, value)` | A sample | A counter |
+| `ftr_value32(id, value)` | A sample, in the space of two events | A counter |
 
 `ftr_init(buf, size, clock_hz)` starts the trace. `clock_hz` is the frequency of
 the timestamps, which is the CPU clock with the DWT counter. IDs run from 0 to
@@ -313,7 +313,9 @@ The argument is a `uint16_t`, such as an index or a length. `ftr_end` closes a
 span opened with `ftr_begin_arg`. If the arguments of an event are all 0,
 Perfetto does not show them.
 
-A sample from `ftr_value32` takes the space of two events in the buffer.
+A sample is an `int32_t`. `ftr_value` takes the space of one event for a sample
+that fits in 16 bits, and of two events for others. `ftr_value32` takes the space
+of two events.
 
 In C++, `ftr::Span` opens a span that closes at the end of the scope. It takes
 the ID and an optional argument.
@@ -437,13 +439,15 @@ control  9992    11.9     11.9     118.99  125.12            4.35         4.35
 Spans belong to the task that opened them. Their `Self %` does not include the
 time of other tasks, while their length and `Total %` do.
 
-With the header, a task switch takes 94 cycles more and making a task ready
+With the header, a task switch takes 93 cycles more and making a task ready
 takes 54 more. This was measured with FreeRTOS V11.1.0 under the conditions in
-[Performance](#performance). The task records add about 600 bytes of flash and
-280 bytes of RAM.
+[Performance](#performance). The task records add about 700 bytes of flash and
+310 bytes of RAM.
 
-Up to 16 tasks have a name, or the number set with `FTR_TASKS`. The number of a
-deleted task is used again. Other tasks are shown together as `other tasks`.
+Up to 16 tasks have a name, or the number set with `FTR_TASKS`. The last free
+number is kept for the idle task. Other tasks are shown together as `other
+tasks`, and `flextrace report` prints a warning. A task that is deleted and
+created again keeps its row.
 
 ### Queues, mutexes and notifications
 
@@ -487,12 +491,13 @@ samples   9992   9992       0          1
 | Max wait us | Longest time that a task was blocked on the mutex |
 
 Event groups are not recorded, and neither are calls of `xQueuePeek` or failed
-attempts to take an item. Stream buffers appear as the notifications that they
-send. The application must not call `vQueueSetQueueNumber`.
+attempts to take an item. `xQueueReset` is recorded with FreeRTOS V11 or later.
+Stream buffers appear as the notifications that they send. The application must
+not call `vQueueSetQueueNumber`.
 
-With the option, adding an item takes 77 cycles more, taking one takes 79 more
-and a notification takes 70 more. This was measured with FreeRTOS V11.1.0 under
-the conditions in [Performance](#performance). The option adds 404 bytes of flash
+With the option, adding an item takes 76 cycles more, taking one takes 78 more
+and a notification takes 69 more. This was measured with FreeRTOS V11.1.0 under
+the conditions in [Performance](#performance). The option adds 516 bytes of flash
 and 276 bytes of RAM to the example.
 
 Up to 16 queues, semaphores and mutexes are recorded, or the number set with
@@ -575,7 +580,7 @@ the Cortex-M3 and M33.
 
 On a clone of the STM32F103 at 72 MHz with six threads, a context switch takes
 about 270 cycles more than without tracing. A further thread adds up to 9
-cycles. Tracing takes 1.5 KB of flash, and 1.5 KB of RAM in addition to the
+cycles. Tracing takes 1.9 KB of flash, and 1.5 KB of RAM in addition to the
 buffer. The figures include the callbacks of the kernel, and Zephyr was built
 with its default optimization for size.
 
