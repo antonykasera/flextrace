@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `flextrace info` and `flextrace report` no longer fail on Windows if the output is redirected and a name contains characters outside the code page. These characters are printed as `?`.
+- On Windows, Ctrl-C stops the `flextrace` command while it waits for Perfetto to load the trace.
 
 ## v0.5.1 (2026-12-24)
 

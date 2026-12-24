@@ -15,6 +15,7 @@ import unittest
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 TOOL = os.path.join(ROOT, "tools", "flextrace")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+import ctrl_c  # noqa: E402
 import flextrace  # noqa: E402
 from flextrace import capture, chrome as fd, names  # noqa: E402
 from flextrace.elf import Elf  # noqa: E402
@@ -274,13 +275,26 @@ url = sys.argv[1].partition("#!/?url=")[2]
 with urllib.request.urlopen(url) as r:
     print(r.headers["Access-Control-Allow-Origin"], r.read().decode())
 """)
+        process = self.open_page(page)
+        out, err = process.communicate(timeout=20)
+        self.assertEqual((process.returncode, err), (0, ""))
+        self.assertIn('https://ui.perfetto.dev {"', out)
+
+    def test_interrupt_while_waiting_for_the_page(self):
+        process = self.open_page(self.file("page.py", b""))
+        while "Waiting for Perfetto" not in process.stdout.readline():
+            self.assertIsNone(process.poll())
+        ctrl_c.send(process)
+        _, err = process.communicate(timeout=20)
+        self.assertEqual((process.returncode, err), (130, ""))
+
+    def open_page(self, page):
         browser = f"{sys.executable} {page} %s".replace("\\", "/")
-        r = subprocess.run([sys.executable, "-B", TOOL, "convert", "--open", "--clock", "1e6",
-                            self.file("t.bin", pack((0, 0, 1, 0)))], capture_output=True,
-                           text=True, timeout=20,
-                           env=dict(os.environ, BROWSER=browser))
-        self.assertEqual((r.returncode, r.stderr), (0, ""))
-        self.assertIn('https://ui.perfetto.dev {"', r.stdout)
+        return subprocess.Popen(
+            [sys.executable, "-B", TOOL, "convert", "--open", "--clock", "1e6",
+             self.file("t.bin", pack((0, 0, 1, 0)))], stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, creationflags=ctrl_c.FLAGS,
+            env=dict(os.environ, BROWSER=browser))
 
     def test_partial_event(self):
         r = self.run_tool(self.file("t.bin", pack((0, 0, 1, 0)) + b"abc"), "--clock", "1e6")

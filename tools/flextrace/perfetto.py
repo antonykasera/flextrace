@@ -55,7 +55,9 @@ def show(parts):
             print("Waiting for Perfetto to load the trace. Press Ctrl-C to stop.", flush=True)
         else:
             print(f"No browser could be started. Open {url} on this computer.", flush=True)
-        server.loaded.wait()
+        # on Windows, Ctrl-C does not interrupt a wait without a timeout
+        while not server.loaded.wait(0.2):
+            pass
     finally:
         server.shutdown()
         server.server_close()
