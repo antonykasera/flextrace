@@ -1,5 +1,6 @@
 # Set FLEXTRACE_DEFINES before add_subdirectory() to pass build options such as
-# FTR_DISABLE.
+# FTR_DISABLE. Set FLEXTRACE_PACKETS to build ftr_packet, which needs the target
+# flexlib::utils.
 
 cmake_minimum_required(VERSION 3.16)
 
@@ -24,3 +25,8 @@ add_library(flextrace::flextrace ALIAS flextrace)
 target_include_directories(flextrace PUBLIC "${PROJECT_SOURCE_DIR}/include")
 target_compile_features(flextrace PUBLIC c_std_11)
 target_compile_definitions(flextrace PUBLIC ${FLEXTRACE_DEFINES})
+
+if(FLEXTRACE_PACKETS)
+  target_sources(flextrace PRIVATE src/ftr_packet.c)
+  target_link_libraries(flextrace PRIVATE flexlib::utils)
+endif()

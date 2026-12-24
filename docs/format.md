@@ -125,6 +125,39 @@ if it returns true.
 | 3 | Size of the buffer minus 1, or 0 while the trace is stopped. A debugger can write 0 to stop the trace. |
 | 4 | 1 if the events are from before the last reset, 0 otherwise |
 
+## Packets
+
+`ftr_packet` sends the trace in packets of up to 64 bytes. A packet is encoded
+with [COBS](https://en.wikipedia.org/wiki/Consistent_Overhead_Byte_Stuffing) and
+ends with a 0 byte. The decoded packet has these fields, in little-endian order:
+
+| Bytes | Content |
+| --- | --- |
+| 1 | Type in bits 3:0, flags in bits 7:4 |
+| 2 | Number of events sent before this packet, modulo 65536 |
+| | Payload |
+| 2 | CRC-16/CCITT-FALSE of the bytes before it |
+
+| Flag | Meaning |
+| --- | --- |
+| 0x10 | The events are from before the last reset |
+| 0x20 | The first record is the second half of a 32-bit sample |
+| 0x40 | All events from before the last reset have been sent |
+| 0x80 | First packet after a reset |
+
+The payload of type 0 is a sequence of records. The payload of type 1 has these
+fields:
+
+| Bytes | Content |
+| --- | --- |
+| 1 | Format version from `ftr_info` |
+| 4 | Frequency of the timestamps in Hz |
+| 2 | Event ID of a task or queue, or 0 without a name |
+| 16 | Entry of `ftr_task_names` or `ftr_queue_names` |
+
+The first packet has type 1, and another one follows after eight packets with
+events. The names are sent in turn.
+
 ## Task names
 
 The global symbol `ftr_task_names` is an array of NUL-terminated names with 16
