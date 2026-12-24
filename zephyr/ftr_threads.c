@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include "../src/ftr_port.h"
 #include "ftr_task.h"
 #include <zephyr/kernel.h>
 #include <zephyr/kernel_structs.h>
@@ -86,6 +87,15 @@ void sys_trace_thread_switched_in_user(void) {
   ftr_task_in(running);
 }
 
-void sys_trace_isr_enter_user(void) { ftr_isr_enter(); }
+/* The kernel also reports zero-latency interrupts. */
+void sys_trace_isr_enter_user(void) {
+  if (ftr_may_record()) {
+    ftr_isr_enter();
+  }
+}
 
-void sys_trace_isr_exit_user(void) { ftr_isr_exit(); }
+void sys_trace_isr_exit_user(void) {
+  if (ftr_may_record()) {
+    ftr_isr_exit();
+  }
+}

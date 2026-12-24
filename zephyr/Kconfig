@@ -25,6 +25,14 @@ config FLEXTRACE_KEEP_LATEST
 	  When the buffer is full, new events replace the oldest ones. The
 	  events are read after the application calls ftr_stop().
 
+config FLEXTRACE_ZERO_LATENCY
+	bool "Do not delay zero-latency interrupts"
+	depends on ZERO_LATENCY_IRQS
+	help
+	  Zero-latency interrupts stay enabled while an event is written.
+	  They are not recorded and must not call the functions that record
+	  events.
+
 config FLEXTRACE_THREADS
 	bool "Record threads and interrupts"
 	default y

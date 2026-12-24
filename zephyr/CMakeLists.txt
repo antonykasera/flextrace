@@ -13,6 +13,10 @@ if(CONFIG_FLEXTRACE)
                                            FTR_CUSTOM_TIME)
   zephyr_library_compile_definitions_ifdef(CONFIG_FLEXTRACE_KEEP_LATEST
                                            FTR_KEEP_LATEST)
+  if(CONFIG_FLEXTRACE_ZERO_LATENCY)
+    zephyr_library_compile_options(
+      -include ${CMAKE_CURRENT_SOURCE_DIR}/ftr_zero_latency.h)
+  endif()
   if(CONFIG_FLEXTRACE_THREADS)
     zephyr_library_compile_definitions(FTR_TASKS=${CONFIG_FLEXTRACE_MAX_THREADS})
   endif()

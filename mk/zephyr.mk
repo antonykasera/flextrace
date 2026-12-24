@@ -17,6 +17,8 @@ ZEPHYR_ENV = PATH=$(ZEPHYR_VENV)/bin:$$PATH ZEPHYR_BASE=$(ZEPHYR_WS)/zephyr $(ZE
 ZEPHYR_BOARDS = qemu_cortex_m3:lm3s6965evb:cortex-m3 \
                 mps2/an521/cpu0:mps2-an521:cortex-m33
 
+ZEPHYR_TESTS = test/zephyr test/zephyr/zero_latency
+
 $(ZEPHYR_WS_DONE):
 	uv venv -q --allow-existing $(ZEPHYR_VENV)
 	VIRTUAL_ENV=$(ZEPHYR_VENV) uv pip install -q west
@@ -41,14 +43,15 @@ zephyr-check: $(ZEPHYR_PY_DONE)
 	@mkdir -p $(ZEPHYR_OUT)
 	@$(call ZEPHYR_BUILD,examples/zephyr,qemu_cortex_m3,$(ZEPHYR_OUT)/example)
 	@echo "examples/zephyr: ok"
-	@for b in $(ZEPHYR_BOARDS); do \
-	  board=$${b%%:*}; m=$${b#*:}; d=$(ZEPHYR_OUT)/$$(echo $$board | tr / _); \
-	  $(call ZEPHYR_BUILD,test/zephyr,$$board,$$d); \
+	@for t in $(ZEPHYR_TESTS); do for b in $(ZEPHYR_BOARDS); do \
+	  board=$${b%%:*}; m=$${b#*:}; \
+	  d=$(ZEPHYR_OUT)/$$(basename $$t)_$$(echo $$board | tr / _); \
+	  $(call ZEPHYR_BUILD,$$t,$$board,$$d); \
 	  timeout 10 $(ZEPHYR_QEMU) -machine $${m%%:*} -cpu $${m#*:} -nographic \
 	    -serial mon:stdio -kernel $$d/zephyr/zephyr.elf > $$d.run 2>&1; \
 	  tr -d '\r' < $$d.run | sed -n '/^ready/,/^done/p' | \
-	    diff test/zephyr/expected.txt - || { echo "$$board: unexpected output"; exit 1; }; \
-	  echo "$$board: ok"; \
-	done
+	    diff $$t/expected.txt - || { echo "$$t, $$board: unexpected output"; exit 1; }; \
+	  echo "$$t, $$board: ok"; \
+	done; done
 
 .PHONY: zephyr-check

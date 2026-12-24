@@ -1,0 +1,6 @@
+ready
+locked: zero-latency 1, normal 0
+unlocked: zero-latency 1, normal 1
+recorded: zero-latency 0, normal 2
+nested: BASEPRI 0x20, then 0x20
+done
