@@ -148,30 +148,57 @@ RAM loses power. `ftr_recover` has been tested on an STM32F103.
 
 ### Recording without a debug probe
 
-`ftr_read` moves events from the buffer to the application, which can send them
-over USB, a UART or a network:
+`ftr_packet` puts events in packets that the application sends over a UART, USB
+or a network. It needs flexutils from
+[flexlib](https://github.com/antonykasera/flexlib).
 
 ```c
+#include "ftr_packet.h"
+
 void trace_poll(void) {
-  uint8_t data[64];
-  size_t n = ftr_read(data, sizeof data);
-  uart_write(data, n);
+  uint8_t packet[FTR_PACKET_SIZE];
+  size_t n;
+  while ((n = ftr_packet(packet)) != 0U) {
+    uart_write(packet, n);
+  }
 }
 ```
 
-Save the received bytes in a file. The commands `convert` and `report` read it
-with `--clock`, the frequency of the timestamps:
+To add `ftr_packet` to the build, set `FLEXTRACE_PACKETS` to 1 before
+`flextrace.mk` is included, or before `add_subdirectory` in CMake.
+
+```sh
+flextrace record firmware.elf --serial /dev/ttyACM0 -t 2 --open
+flextrace record firmware.elf --tcp 192.168.1.20:5000 -t 2 --open
+```
+
+| Option | Effect |
+| --- | --- |
+| `--serial PORT` | Receives packets from a serial port, on Linux and macOS |
+| `--baud RATE` | Sets the baud rate of the serial port, 115200 by default |
+| `--tcp HOST:PORT` | Receives packets from a TCP server |
+
+The packets also contain the clock and the names of tasks and queues. A checksum
+detects damaged packets, and Perfetto shows how many events were lost with them.
+The recording ends when the target is reset.
+
+With `FTR_KEEP_LATEST`, `ftr_packet` returns 0 until the trace is stopped. After
+`ftr_recover` has returned true, the packets contain the events from before the
+reset. When `ftr_packet` returns 0, `ftr_init` can start a new trace.
+
+`ftr_read` returns the events without packets and needs no other library.
+`convert` and `report` read these bytes from a file with `--clock`, the frequency
+of the timestamps:
 
 ```sh
 flextrace convert trace.bin --clock 72000000 --elf firmware.elf --open
 ```
 
-If the link loses a byte, the events after it cannot be read. Tasks and queues
-are shown by number, because their names are not in the file.
+If a byte is missing from the file, the events after it cannot be read. Tasks and
+queues are shown by number. With `FTR_KEEP_LATEST`, call `ftr_stop` before
+`ftr_read`.
 
-`ftr_read` must not be used while `flextrace record` is running. With
-`FTR_KEEP_LATEST`, call `ftr_stop` first. After `ftr_recover` has returned true,
-`ftr_read` returns the events from before the reset.
+`ftr_packet` and `ftr_read` must not be used while a debug probe records.
 
 ## Reports
 
@@ -564,7 +591,9 @@ The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
 | `FTR_KEEP_LATEST` | Has space | 50 | 68 |
 | `FTR_KEEP_LATEST` | Full, the oldest event is replaced | 57 | 75 |
 
-`ftr_read` takes 203 cycles for eight events.
+`ftr_read` takes 203 cycles for eight events, and `ftr_packet` takes 1,940 cycles
+for a packet of seven events. A UART at 115,200 baud carries up to 1,200 events
+per second in packets.
 
 [docs/results.md](docs/results.md) has the flash and RAM use, and the same
 measurements for three other recorders.
@@ -630,6 +659,7 @@ make               # host tests, command tests, Arm builds, lint
 make docs-check    # Doxygen, output in build/doxygen/html
 make cmake-check   # a CMake project that links the library
 make zephyr-check  # the Zephyr module in QEMU
+make packet-check FLEXLIB=<path>   # ftr_packet with flexutils
 ```
 
 `make zephyr-check` needs `qemu-system-arm`, uv, CMake and Ninja. It downloads
