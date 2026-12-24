@@ -117,6 +117,7 @@ void test_queue_numbers(void) {
     ASSERT_EQ(entry(&q[i])[15], types[i % 5U]);
   }
 
+  ftr_init(buf, sizeof buf, 1U);
   Queue_t extra = create(queueQUEUE_TYPE_BASE, 1), *none = &extra;
   char before[SLOTS][FTR_NAME_SIZE];
   memcpy(before, ftr_queue_names, sizeof before);
@@ -132,8 +133,12 @@ void test_queue_numbers(void) {
     traceQUEUE_DELETE(&q[i]);
   }
   for (uint32_t i = 0; i < SLOTS; i++) {
+    ftr_init(buf, sizeof buf, 1U);
     q[i] = create(queueQUEUE_TYPE_BASE, 1);
     ASSERT_EQ(entry(&q[i])[0], '\0');
+    ASSERT_EQ(next(), i == 0U || i == 5U || i == 10U || i == 15U
+                          ? 0U
+                          : 0xBFFF3C00U + (uint32_t)q[i].uxQueueNumber);
   }
   for (uint32_t i = 0; i < SLOTS; i++) {
     traceQUEUE_DELETE(&q[i]);

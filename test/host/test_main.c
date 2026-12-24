@@ -49,6 +49,7 @@ void test_systick_flag_read_elsewhere(void);
 void test_systick_wrap_during_tick(void);
 void test_freertos(void);
 void test_task_numbers(void);
+void test_task_used_again(void);
 void test_task_rename(void);
 void test_queues(void);
 void test_queue_numbers(void);
@@ -81,6 +82,7 @@ int main(void) {
   TEST_RUN(test_systick_wrap_during_tick);
   TEST_RUN(test_freertos);
   TEST_RUN(test_task_numbers);
+  TEST_RUN(test_task_used_again);
   TEST_RUN(test_task_rename);
   TEST_RUN(test_queues);
   TEST_RUN(test_queue_numbers);

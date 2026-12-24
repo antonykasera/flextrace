@@ -18,6 +18,7 @@
 #define EVENT_SIZE 8U
 #define EVENT_LOST ((FTR_KIND_MARK << 30) | (FTR_ID_CONTROL << 16))
 #define EVENT_START ((FTR_KIND_BEGIN << 30) | (FTR_ID_CONTROL << 16))
+#define EVENT_NAME ((FTR_KIND_END << 30) | (FTR_ID_CONTROL << 16))
 #define EVENT_UPPER ((FTR_KIND_VALUE << 30) | (FTR_ID_CONTROL << 16))
 
 #if defined(__arm__)
@@ -127,6 +128,16 @@ void ftr_write(uint32_t event) { write_event(0U, event); }
 
 void ftr_write32(uint32_t event, uint32_t value) {
   write_event(EVENT_UPPER | (value >> 16), event | (value & 0xFFFFU));
+}
+
+void ftr_write_name(uint32_t id, const char *entry) {
+  uint32_t key = ftr_lock();
+  ftr_write(EVENT_NAME | id);
+  for (uint32_t i = 0; i < FTR_NAME_SIZE; i += 2U) {
+    ftr_write(EVENT_NAME | (uint32_t)(uint8_t)entry[i] |
+              (uint32_t)(uint8_t)entry[i + 1U] << 8);
+  }
+  ftr_unlock(key);
 }
 
 size_t ftr_read(void *dst, size_t size) {

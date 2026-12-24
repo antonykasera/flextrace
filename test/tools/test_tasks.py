@@ -166,6 +166,56 @@ control     1    28.0     28.0      28.00   28.00            2.00         2.00
                                   round(100 * total[row["id"]] / t, 3)))
 
 
+def name_records(t, ident, name, pieces=8):
+    data = name.ljust(16, b"\0")
+    return [(t, END, ID_CONTROL, ident)] + [
+        (t, END, ID_CONTROL, data[i] | data[i + 1] << 8) for i in range(0, 2 * pieces, 2)]
+
+
+class UsedNumbers(unittest.TestCase):
+    def test_rows_per_name(self):
+        got = analyze(record(run(0, B), run(10, A, B), run(30, B, A), *name_records(40, A, b"a=<="),
+                             run(50, A, B), run(60, B, A), *name_records(70, A, b"one"),
+                             run(80, A, B), run(120, B, A), *name_records(130, A, b"a=<="),
+                             run(140, A, B), run(145, B, A)))
+        rows = {(e["name"], e["runs"] if "runs" in e else e["count"]): e["total_percent"]
+                for e in got["tasks"] if e["name"] != "display"}
+        self.assertEqual({k: round(v * 145 / 100) for k, v in rows.items()},
+                         {("a=<=", 2): 60, ("one", 1): 10, ("control", 1): 5})
+        self.assertEqual({e["name"]: e["max_us"] for e in got["tasks"] if e["name"] != "display"},
+                         {"a=<=": 40, "one": 10, "control": 5})
+
+    def test_name_cut_by_lost_events(self):
+        for pieces, cut in (2, "abcd"), (0, "task 1"):
+            got = analyze(record(run(0, A), run(10, B, A), *name_records(20, A, b"abcdef", pieces),
+                                 (30, MARK, ID_CONTROL, 6), run(30, A, B), run(40, B, A),
+                                 *name_records(50, A, b"abcdefghijklmno"), run(60, A, B),
+                                 run(70, B, A)))
+            self.assertEqual({e["name"] for e in got["tasks"]},
+                             {cut, "abcdefghijklmno", "control", "display"})
+
+    def test_names_that_are_not_in_the_table(self):
+        got = analyze(record(run(0, ID_TASK + 9), *name_records(5, ID_TASK + 9, b"old"),
+                             run(10, A), run(20, ID_TASK + 9, A), run(30, A, ID_TASK + 9)))
+        self.assertEqual({e["name"] for e in got["tasks"]}, {"old", "control", "task 9"})
+
+    def test_name_without_its_start(self):
+        for skip in range(1, 9):
+            got = analyze(record(*name_records(0, A, b"abc")[skip:], (5, MARK, 0), run(10, A),
+                                 run(20, B, A)))
+            self.assertEqual({e["name"] for e in got["tasks"]}, {"control", "display"})
+            self.assertEqual([e["name"] for e in got["marks"]], ["event 0"])
+            got = analyze(record(*name_records(0, A, b"abc")[skip:], run(2, B), run(4, A, B),
+                                 *name_records(5, B, b"old"), run(10, B, A)))
+            self.assertEqual({e["name"] for e in got["tasks"]}, {"old", "control", "display"})
+
+    def test_perfetto(self):
+        cap = capture.Capture([record(run(0, A), run(10, B, A), *name_records(20, A, b"old"),
+                                      run(30, A, B), run(40, B, A))], 1e6, EVENTS)
+        tracks = {e["args"]["name"] for e in chrome.convert(cap) if e["name"] == "thread_name"}
+        self.assertEqual(tracks, {"old", "control", "display"})
+
+
 class Convert(unittest.TestCase):
     def convert(self, *chunks):
         return list(chrome.convert(capture.Capture(list(chunks), 1e6, EVENTS)))

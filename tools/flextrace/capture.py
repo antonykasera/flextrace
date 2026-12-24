@@ -4,13 +4,14 @@
 # Copyright (c) 2026 Antony Kasera
 # SPDX-License-Identifier: Apache-2.0
 
+import collections
 import json
 import math
 import struct
 
 from . import __version__
 from .errors import ToolError
-from .names import Event
+from .names import EARLIER, ID_EXCEPTION, ID_QUEUE, ID_TASK, Event, from_entry
 
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
@@ -23,6 +24,7 @@ RECORD = 8
 MAX_LATENCY = 0.05  # seconds that a record may take to reach the host
 MARK, BEGIN, END, VALUE = range(4)
 ID_CONTROL = 0x3FFF
+NAME_PATTERN = struct.pack("<H", END << 14 | ID_CONTROL)
 
 
 def newer_format(subject, version, known):
@@ -39,6 +41,29 @@ def signed(value, bits):
     return value - (1 << bits) if value >> (bits - 1) else value
 
 
+class NameRecords:
+    """Finds the names in the control records. An ID is followed by 8 records of 2 characters."""
+
+    def __init__(self):
+        self.left, self.entry = 0, None
+
+    def starts(self, event):
+        """Return whether word 1 of a record is the ID, and collect the characters in entry."""
+        if event >> 16 != END << 14 | ID_CONTROL:
+            if event >> 16 == ID_CONTROL:  # lost events
+                self.left = 0
+            return False
+        if self.left:
+            self.left -= 1
+            self.entry += (event & 0xFFFF).to_bytes(2, "little")
+            return False
+        # the first records of a name can be missing at the start of a capture
+        if not ID_QUEUE <= event & 0xFFFF < ID_EXCEPTION:
+            return False
+        self.left, self.entry = 8, bytearray()
+        return True
+
+
 class Capture:
     def __init__(self, chunks, clock, events=None, info=None, damage=0):
         self.chunks = chunks  # [(nanoseconds or None, bytes)]
@@ -46,10 +71,31 @@ class Capture:
         self.events = events or {}
         self.info = info or {}
         self.damage = damage  # bytes ignored at the end of the file
+        self.earlier = self._earlier_names()
+
+    def _earlier_names(self):
+        """Return {id: [number of the name per use of the ID]} and add the names to events."""
+        entries, names = collections.defaultdict(list), NameRecords()
+        if any(NAME_PATTERN in data for _, data in self.chunks):
+            for _, data in self.chunks:
+                for _, event in struct.iter_unpack("<II", data):
+                    if names.starts(event):
+                        entries[event & 0xFFFF].append(names.entry)
+        for ident, old in entries.items():
+            entries[ident] = [from_entry(ident, bytes(e.ljust(16, b"\0"))) for e in old]
+        numbers = {}
+        for ident, old in entries.items():
+            uses = {self.events.get(ident): 0}
+            numbers[ident] = [uses.setdefault(event, len(uses)) for event in old] + [0]
+            self.events |= {ident + EARLIER * n: event for event, n in uses.items() if n}
+        return numbers
 
     def records(self):
         """Yield (nanoseconds or None, unwrapped ticks, kind, id, value)."""
         ticks, last, last_ns, upper = 0, None, None, None
+        uses = {ident: iter(numbers) for ident, numbers in self.earlier.items()}
+        current = {ident: next(numbers) for ident, numbers in uses.items()}
+        names = NameRecords()
         for ns, data in self.chunks:
             for time, event in struct.iter_unpack("<II", data):
                 if last is not None:
@@ -66,6 +112,12 @@ class Capture:
                 if kind == VALUE:
                     value = signed(value, 16) if upper is None else signed(upper << 16 | value, 32)
                 upper = None
+                if current:
+                    if names.starts(event):
+                        current[value] = next(uses[value])
+                    elif kind == BEGIN and ID_TASK <= ident < ID_EXCEPTION:
+                        value |= current.get(ID_TASK + (value & 0xFF), 0) << 16
+                    ident += EARLIER * current.get(ident, 0)
                 yield ns, ticks, kind, ident, value
 
     def clock_mismatch(self):

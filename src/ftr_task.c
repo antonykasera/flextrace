@@ -13,6 +13,7 @@
 #include "ftr_rtt.h"
 #include "ftr_table.h"
 #include <stdbool.h>
+#include <string.h>
 
 #ifndef FTR_TASKS
 #define FTR_TASKS 16
@@ -44,6 +45,21 @@ static uint32_t free_numbers(void) {
   return n;
 }
 
+/* A task that is created again gets the number that it had. */
+static uint32_t take_again(const char *name) {
+  uint32_t task = 0U;
+  uint32_t key = ftr_lock();
+  for (uint32_t i = 0; i < FTR_TASKS && task == 0U; i++) {
+    if (taken[i] == 0U && name[0] != '\0' &&
+        strncmp(ftr_task_names[i], name, FTR_NAME_SIZE - 1U) == 0) {
+      taken[i] = 1U;
+      task = i + 1U;
+    }
+  }
+  ftr_unlock(key);
+  return task;
+}
+
 uint32_t ftr_task_create(const char *name) {
   static bool idle_exists;
   ftr_table_register(&ftr_names[0], ftr_task_names, FTR_TASKS, FTR_ID_TASK);
@@ -53,7 +69,14 @@ uint32_t ftr_task_create(const char *name) {
     return 0U;
   }
   idle_exists |= idle;
-  uint32_t task = ftr_table_take(taken, &next, FTR_TASKS);
+  uint32_t task = take_again(name);
+  if (task == 0U) {
+    task = ftr_table_take(taken, &next, FTR_TASKS);
+  }
+  if (task != 0U) {
+    ftr_table_keep_name(FTR_ID_TASK + task, ftr_task_names[task - 1U], name,
+                        '\0');
+  }
   ftr_task_rename(task, name);
   return task;
 }

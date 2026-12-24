@@ -64,6 +64,14 @@ class Report(unittest.TestCase):
                          {QUEUE: ("samples", 2, 1, 1, 2), SEM: ("ready", 1, 1, 0, 1)})
         self.assertEqual((got["mutexes"], got["spans"], got["marks"]), ([], [], []))
 
+    def test_number_used_again(self):
+        name = struct.pack("15sB", b"old", 3)
+        old = [(5, END, ID_CONTROL, QUEUE)] + [
+            (5, END, ID_CONTROL, name[i] | name[i + 1] << 8) for i in range(0, 16, 2)]
+        got = analyze(record((0, END, QUEUE, 0), (4, BEGIN, QUEUE, 1), *old, (6, BEGIN, QUEUE, 1)))
+        self.assertEqual([(e["name"], e["hold_max_us"]) for e in got["mutexes"]], [("old", 4)])
+        self.assertEqual([(e["name"], e["count"]) for e in got["queues"]], [("samples", 1)])
+
     def test_reset(self):
         got = analyze(record((0, BEGIN, QUEUE, 1), (1, BEGIN, QUEUE, 2), (2, VALUE, QUEUE, 0),
                              (3, BEGIN, QUEUE, 1)))

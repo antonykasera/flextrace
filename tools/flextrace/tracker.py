@@ -9,7 +9,7 @@ from array import array
 from typing import NamedTuple
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
-from .names import ID_EXCEPTION, ID_QUEUE, ID_TASK
+from .names import EARLIER, ID_EXCEPTION, ID_QUEUE, ID_TASK
 
 NO_TASK = 0xFF  # previous task of the first switch
 STILL_READY = 0x100
@@ -25,11 +25,17 @@ class Wait(NamedTuple):
 
 
 def is_queue(ident):
-    return ID_QUEUE <= ident < ID_TASK
+    return ID_QUEUE <= ident % EARLIER < ID_TASK
 
 
 def is_task(ident):
-    return ID_TASK <= ident < ID_EXCEPTION
+    return ID_TASK <= ident % EARLIER < ID_EXCEPTION
+
+
+def previous_task(value):
+    """Return the task in the value of a task switch, or None for the first switch."""
+    number = value & 0xFF
+    return None if number == NO_TASK else ID_TASK + number + (value >> 16) * EARLIER
 
 
 def is_interrupt(ident):
@@ -37,10 +43,10 @@ def is_interrupt(ident):
 
 
 class Records:
-    """A sequence of (ticks, kind, id, value) that takes 15 bytes per record."""
+    """A sequence of (ticks, kind, id, value) that takes 17 bytes per record."""
 
     def __init__(self):
-        self.columns = array("Q"), array("B"), array("H"), array("i")
+        self.columns = array("Q"), array("B"), array("I"), array("i")
 
     def append(self, record):
         for column, field in zip(self.columns, record):
@@ -80,9 +86,8 @@ class Tracker:
     """Follows the states of the tasks and the open spans through records without a gap."""
 
     def __init__(self, records):
-        first = next((value & 0xFF for _, kind, ident, value in records
-                      if kind == BEGIN and is_task(ident)), NO_TASK)
-        self.running = None if first == NO_TASK else ID_TASK + first
+        self.running = next((previous_task(value) for _, kind, ident, value in records
+                             if kind == BEGIN and is_task(ident)), None)
         self.states = {self.running: RUNNING} if self.running else {}
         self.reasons = {}  # {task: Wait}, for tasks that are about to wait
         self.stacks = collections.defaultdict(list)  # {task: [(id, begin)]}, the innermost last
@@ -130,9 +135,9 @@ class Tracker:
     def task(self, kind, ident, value):
         """Apply a task record and return the changes as [(task, old state, new state)]."""
         if kind == BEGIN:
-            previous = ID_TASK + (value & 0xFF)
+            previous = previous_task(value)
             reason = self.reasons.pop(previous, None)
-            new = [] if previous == ID_TASK + NO_TASK else [
+            new = [] if previous is None else [
                 (previous, READY if value & STILL_READY else reason)]
             new.append((ident, RUNNING))
             self.running = ident

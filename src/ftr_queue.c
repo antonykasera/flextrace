@@ -30,6 +30,10 @@ static uint32_t next;
 uint32_t ftr_queue_create(FTR_QueueType type) {
   ftr_table_register(&ftr_names[1], ftr_queue_names, FTR_QUEUES, FTR_ID_QUEUE);
   uint32_t queue = ftr_table_take(taken, &next, FTR_QUEUES);
+  if (queue != 0U) {
+    ftr_table_keep_name(FTR_ID_QUEUE + queue, ftr_queue_names[queue - 1U], "",
+                        (char)type);
+  }
   ftr_queue_rename(queue, "");
   if (queue != 0U && ftr_info.recovered == 0U) {
     ftr_queue_names[queue - 1U][TYPE] = (char)type;

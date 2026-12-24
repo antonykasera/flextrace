@@ -68,6 +68,9 @@ typedef struct {
 extern FTR_Rtt ftr_rtt;
 extern FTR_Info ftr_info;
 extern FTR_Names ftr_names[2];
+
+void ftr_write_name(uint32_t id, const char *entry);
+
 extern char ftr_task_names[][FTR_NAME_SIZE];
 extern char ftr_queue_names[][FTR_NAME_SIZE];
 

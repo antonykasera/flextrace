@@ -37,7 +37,10 @@ record with the ID and the lower 16 bits.
 A control record of kind 1 with the value 0 marks the point where the trace
 continues after it was stopped.
 
-Control records of kind 2 are reserved. The converter skips them.
+Control records of kind 2 hold the old name of a task or queue number that gets
+another name. The value of the first record is the event ID. Eight records with
+two characters per record follow. They form an entry of `ftr_task_names` or
+`ftr_queue_names`. The earlier records with this ID belong to the old name.
 
 ## Tasks
 
@@ -68,6 +71,7 @@ get a number are not recorded.
 | 0 | A wait or a failure, see the next table | 0 to 2 |
 | 1 | An item was added, or the semaphore or mutex was given | Number of items after it |
 | 2 | An item was taken, or the semaphore or mutex was taken | Number of items after it |
+| 3 | The queue was reset | Number of items after it |
 
 A value of 65535 means 65535 items or more. A mark has one of these values:
 

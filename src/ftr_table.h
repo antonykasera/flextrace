@@ -54,4 +54,16 @@ static inline void ftr_table_name(char *to, const char *name, uint32_t size) {
   }
 }
 
+/* Write the old entry to the trace if its number gets another name or type. */
+static inline void ftr_table_keep_name(uint32_t id, const char *entry,
+                                       const char *name, char type) {
+  if (entry[0] == '\0' && entry[FTR_NAME_SIZE - 1U] == '\0') {
+    return;
+  }
+  if (strncmp(entry, name, FTR_NAME_SIZE - 1U) != 0 ||
+      entry[FTR_NAME_SIZE - 1U] != type) {
+    ftr_write_name(id, entry);
+  }
+}
+
 #endif /* FTR_TABLE_H */

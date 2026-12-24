@@ -118,6 +118,39 @@ void test_task_numbers(void) {
   ASSERT_EQ(ftr_task_create("e"), b + 1U);
 }
 
+void test_task_used_again(void) {
+  static const char old[16] = "a name of 21 le";
+  const uint32_t task = 3U;
+  while (ftr_task_create("x") != 0U) {
+  }
+  ftr_task_delete(task);
+  ftr_task_rename(task, "a name of 21 letters.");
+  ftr_init(buf, sizeof buf, 1U);
+  ASSERT_EQ(ftr_task_create("a name of 21 letters."), task);
+  ASSERT_EQ(next(), 0);
+  ftr_task_delete(task);
+  ASSERT_EQ(ftr_task_create("new"), task);
+  ASSERT_EQ(next(), 0xBFFF0000U | (0x3D00U + task));
+  for (uint32_t i = 0; i < 16U; i += 2U) {
+    ASSERT_EQ(next(),
+              0xBFFF0000U | (uint32_t)old[i] | (uint32_t)old[i + 1U] << 8);
+  }
+  ASSERT_EQ(next(), 0);
+
+  ftr_task_delete(1);
+  ftr_task_delete(2);
+  ftr_task_rename(1, "same");
+  ftr_task_rename(2, "same");
+  ASSERT_EQ(ftr_task_create("same"), 1);
+  ASSERT_EQ(ftr_task_create("same"), 2);
+  ftr_task_rename(1, "");
+  ftr_task_delete(1);
+  ftr_task_delete(2);
+  uint32_t unnamed = ftr_task_create("");
+  ftr_task_delete(unnamed);
+  ASSERT_EQ(ftr_task_create(""), 3U - unnamed);
+}
+
 void test_task_rename(void) {
   uint32_t task = 2U;
   strcpy(ftr_task_names[2], "next");
