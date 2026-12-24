@@ -12,6 +12,7 @@
 
 #include "ftr_rtt.h"
 #include "ftr_table.h"
+#include <stdbool.h>
 
 #ifndef FTR_TASKS
 #define FTR_TASKS 16
@@ -26,8 +27,32 @@ uint32_t ftr_task_last = FTR_TASK_NONE;
 static uint8_t taken[FTR_TASKS];
 static uint32_t next;
 
+static bool is_idle(const char *name) {
+  static const char idle[] = "idle";
+  uint32_t i = 0U;
+  while (i < 4U && (name[i] | 0x20) == idle[i]) {
+    i++;
+  }
+  return i == 4U && name[i] == '\0';
+}
+
+static uint32_t free_numbers(void) {
+  uint32_t n = 0U;
+  for (uint32_t i = 0; i < FTR_TASKS; i++) {
+    n += taken[i] == 0U;
+  }
+  return n;
+}
+
 uint32_t ftr_task_create(const char *name) {
+  static bool idle_exists;
   ftr_table_register(&ftr_names[0], ftr_task_names, FTR_TASKS, FTR_ID_TASK);
+  bool idle = is_idle(name);
+  /* Without a number, the idle task would count as CPU load. */
+  if (!idle && !idle_exists && free_numbers() <= 1U) {
+    return 0U;
+  }
+  idle_exists |= idle;
   uint32_t task = ftr_table_take(taken, &next, FTR_TASKS);
   ftr_task_rename(task, name);
   return task;

@@ -163,6 +163,19 @@ static void test_names(void) {
   ASSERT_EQ(ftr_queue_names[2][15], 0);
 }
 
+static void test_idle_task(void) {
+  ftr_info.recovered = 0U;
+  uint32_t tasks = 0U;
+  while (ftr_task_create("idler") != 0U) {
+    tasks++;
+  }
+  ASSERT_EQ(tasks, 12); /* 3 of 16 numbers are used by test_names */
+  uint32_t idle = ftr_task_create("IDLE");
+  ASSERT_EQ(idle != 0U, true);
+  ftr_task_delete(1);
+  ASSERT_EQ(ftr_task_create("last"), 1);
+}
+
 static void test_read(void) {
   uint32_t out[8];
   memset(&ftr_info, 0, sizeof ftr_info);
@@ -189,6 +202,7 @@ int main(void) {
   TEST_RUN(test_recover);
   TEST_RUN(test_recover_rejects);
   TEST_RUN(test_names);
+  TEST_RUN(test_idle_task);
   TEST_RUN(test_read);
   printf("\n%u tests, %u failed, %u checks failed\n", tests_run, tests_failed,
          checks_failed);

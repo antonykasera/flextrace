@@ -22,8 +22,7 @@ static const char *name_of(struct k_thread *thread) {
 #ifdef CONFIG_THREAD_NAME
   return thread->name;
 #else
-  ARG_UNUSED(thread);
-  return "";
+  return thread->base.prio == K_IDLE_PRIO ? "idle" : "";
 #endif
 }
 

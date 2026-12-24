@@ -170,6 +170,9 @@ def cmd_report(args):
     cap = load(args)
     result = report.analyze(cap)
     print(json.dumps(result, indent=2) if args.json else report.text(result))
+    if any(task["id"] == names.ID_TASK for task in result["tasks"]):
+        warn("Some tasks have no number and are shown as other tasks. If the idle task is one of "
+             "them, the CPU load is too high. Increase FTR_TASKS.")
     if args.limits:
         count, failures = limits.check(result, args.limits, cap.events)
         for failure in failures:
