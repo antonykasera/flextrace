@@ -27,7 +27,7 @@ def pack(*events):
 
 
 def convert(data, clock, events=None):
-    return fd.convert(capture.Capture([(None, data)], clock, events))
+    return {"traceEvents": list(fd.convert(capture.Capture([(None, data)], clock, events)))}
 
 
 def rows(trace):
@@ -132,7 +132,7 @@ class Capture(unittest.TestCase):
 
     def test_buffered_records(self):
         cap = capture.Capture([record(None, (5, 0, 1, 0)), record(9, (7, 0, 1, 0))], 1e6)
-        self.assertEqual([(e["name"], e["ts"]) for e in fd.convert(cap)["traceEvents"]
+        self.assertEqual([(e["name"], e["ts"]) for e in fd.convert(cap)
                           if e["ph"] == "i"],
                          [("event 1", 0), ("recording started", 2), ("event 1", 2)])
 

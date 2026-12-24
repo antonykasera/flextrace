@@ -6,6 +6,7 @@
 
 import argparse
 import collections
+import itertools
 import json
 import math
 import os
@@ -57,20 +58,27 @@ def check_clock(cap):
 
 
 def trace_json(cap):
-    return json.dumps(chrome.convert(cap), separators=(",", ":"))
+    """Yield the parts of the JSON text of a Chrome trace."""
+    events = chrome.convert(cap)
+    start = '{"traceEvents":['
+    while batch := list(itertools.islice(events, 1000)):
+        yield start + json.dumps(batch, separators=(",", ":"))[1:-1]
+        start = ","
+    yield '],"displayTimeUnit":"ns"}'
 
 
 def cmd_convert(args):
-    text = trace_json(load(args))
+    cap = load(args)
     if args.output == "-":
-        print(text)
+        sys.stdout.writelines(trace_json(cap))
+        print()
         return
     path = args.output or os.path.splitext(args.capture)[0] + ".json"
     with open(path, "w", encoding="utf-8") as f:
-        f.write(text)
+        f.writelines(trace_json(cap))
     print(f"Wrote {path}.")
     if args.open:
-        perfetto.show(text)
+        perfetto.show(trace_json(cap))
 
 
 def cmd_record(args):

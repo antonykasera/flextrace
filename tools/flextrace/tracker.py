@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import collections
+from array import array
 from typing import NamedTuple
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
@@ -35,6 +36,28 @@ def is_interrupt(ident):
     return ID_EXCEPTION <= ident < ID_CONTROL
 
 
+class Records:
+    """A sequence of (ticks, kind, id, value) that takes 15 bytes per record."""
+
+    def __init__(self):
+        self.columns = array("Q"), array("B"), array("H"), array("i")
+
+    def append(self, record):
+        for column, field in zip(self.columns, record):
+            column.append(field)
+
+    def __iter__(self):
+        return zip(*self.columns)
+
+    @property
+    def first(self):
+        return self.columns[0][0]
+
+    @property
+    def last(self):
+        return self.columns[0][-1]
+
+
 def split(cap):
     """Return the records between gaps, the start of the recording and the events lost."""
     segments, start, lost = [], None, 0
@@ -44,7 +67,7 @@ def split(cap):
             if ns is not None and start is None:
                 start, lost = ticks, 0
             if new:
-                segments.append([])
+                segments.append(Records())
                 new = False
             segments[-1].append((ticks, kind, ident, value))
         elif kind in (MARK, BEGIN):

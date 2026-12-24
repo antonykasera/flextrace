@@ -122,7 +122,7 @@ bus          1           30.00        30.00      1         9.00
 class Convert(unittest.TestCase):
     def convert(self, pid, *chunks):
         return [(e["ph"], e["tid"], e["ts"], e["name"], *e.get("args", {}).items())
-                for e in chrome.convert(load(*chunks))["traceEvents"]
+                for e in chrome.convert(load(*chunks))
                 if e["pid"] == pid and e["ph"] != "M"]
 
     def test_queue(self):

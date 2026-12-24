@@ -38,15 +38,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def show(trace):
-    """Open Perfetto and serve the trace until the page has loaded it."""
+def show(parts):
+    """Open Perfetto and serve the JSON text in parts until the page has loaded it."""
     try:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
         raise ToolError(f"Port {PORT} is in use, and Perfetto loads local traces from that port. "
                         f"Close the program that uses it, or open the .json file in {PAGE}."
                         ) from None
-    server.trace, server.loaded = trace.encode(), threading.Event()
+    server.trace = b"".join(part.encode() for part in parts)
+    server.loaded = threading.Event()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"{PAGE}/#!/?url=http://127.0.0.1:{PORT}/trace.json"
     try:

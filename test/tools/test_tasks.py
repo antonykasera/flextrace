@@ -168,7 +168,7 @@ control     1    28.0     28.0      28.00   28.00            2.00         2.00
 
 class Convert(unittest.TestCase):
     def convert(self, *chunks):
-        return chrome.convert(capture.Capture(list(chunks), 1e6, EVENTS))["traceEvents"]
+        return list(chrome.convert(capture.Capture(list(chunks), 1e6, EVENTS)))
 
     def tasks(self, events):
         return [(e["ph"], e["tid"], e["ts"], e["name"]) for e in events

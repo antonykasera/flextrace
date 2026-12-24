@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import collections
+from array import array
 
 from .capture import BEGIN, END, MARK, VALUE
 from .names import Event, lookup
@@ -20,7 +21,7 @@ def analyze(cap):
                           if is_task(i) and e.name.lower() == IDLE])
     for segment in segments:
         trace.add(segment)
-    end = segments[-1][-1][0] if segments else start
+    end = segments[-1].last if segments else start
 
     def us(ticks):
         return round(ticks * 1e6 / cap.clock, 3)
@@ -91,7 +92,7 @@ class Trace:
         # Tasks and spans share these tables because their IDs differ.
         self.total, self.own, self.marks, self.runs = (collections.Counter() for _ in range(4))
         self.times, self.waits, self.periods, self.values = (
-            collections.defaultdict(list) for _ in range(4))
+            collections.defaultdict(lambda: array("q")) for _ in range(4))
         self.added, self.taken, self.failed = (collections.Counter() for _ in range(3))
         self.queues, self.items = set(), {}
 
@@ -99,7 +100,7 @@ class Trace:
         """Add records without a gap between them."""
         tracker = Tracker(records)
         starts, since, blocked, held = {}, {}, {}, {}
-        last = max(records[0][0], self.start)
+        last = max(records.first, self.start)
         for ticks, kind, ident, value in records:
             if ticks > last:
                 self.interval(tracker, ticks - last)

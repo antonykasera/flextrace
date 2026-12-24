@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import collections
+import functools
 
 from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
 from .names import Event, lookup
@@ -15,7 +16,7 @@ PROCESSES = "firmware", "interrupts", "tasks", "queues"
 
 
 def convert(capture):
-    """Return the Chrome trace of a capture, with one track per event ID."""
+    """Yield the events of a Chrome trace, with one track per event ID."""
     out, processes, tracks = [], set(), set()
     segments = split(capture)[0]
     # a record without an argument holds 0
@@ -28,6 +29,7 @@ def convert(capture):
     last_us = 0.0
     buffered = False
 
+    @functools.cache
     def event(ident):
         if ident == ID_CONTROL:
             return Event("recording")
@@ -66,6 +68,8 @@ def convert(capture):
 
     process(FIRMWARE)
     for ns, ticks, kind, ident, value in capture.records():
+        yield from out
+        out.clear()
         us = ticks * 1e6 / capture.clock
         if buffered and ns is not None:
             emit("i", ID_CONTROL, us, name="recording started", s="t")
@@ -130,7 +134,7 @@ def convert(capture):
         else:
             emit("i", ident, us, s="t", **argument(ident, value))
         last_us = us
-    return {"traceEvents": out, "displayTimeUnit": "ns"}
+    yield from out
 
 
 def shared_spans(segments):
