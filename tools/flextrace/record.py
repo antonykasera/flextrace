@@ -223,7 +223,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
 
     events = {**events, **target.names()}
     return save(Stream(target), target.names, target.slots() * HEADER_ROOM, output, clock, events,
-                info, seconds, until)
+                info, seconds, until, keep_old=reset)
 
 
 def record_link(packets, program, output, events, seconds=None, until=None):
@@ -241,7 +241,7 @@ def now():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def save(stream, get_names, room, output, clock, events, info, seconds, until):
+def save(stream, get_names, room, output, clock, events, info, seconds, until, keep_old=False):
     count = lost = 0
     live = False  # true after the first event recorded since the start
     writer = None
@@ -252,6 +252,11 @@ def save(stream, get_names, room, output, clock, events, info, seconds, until):
                 seconds is None or time.monotonic() - begin < seconds):
             for ns, data in stream.read():
                 writer = writer or capture.Writer(output, clock, events, info, room)
+                if (ns is not None and not live and not keep_old
+                        and capture.is_loss(struct.unpack_from("<I", data, 4)[0])):
+                    # the gap can be much longer than the recording
+                    writer.clear()
+                    count, data = 0, data[capture.RECORD:]
                 for at in range(4, len(data), capture.RECORD):
                     event, = struct.unpack_from("<I", data, at)
                     ident, kind = event >> 16 & 0x3FFF, event >> 30

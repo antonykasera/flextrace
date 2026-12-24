@@ -37,6 +37,11 @@ def is_upper(event):
     return event >> 16 == VALUE << 14 | ID_CONTROL
 
 
+def is_loss(event):
+    """Return whether word 1 of a record reports lost events."""
+    return event >> 16 == MARK << 14 | ID_CONTROL
+
+
 def signed(value, bits):
     return value - (1 << bits) if value >> (bits - 1) else value
 
@@ -50,7 +55,7 @@ class NameRecords:
     def starts(self, event):
         """Return whether word 1 of a record is the ID, and collect the characters in entry."""
         if event >> 16 != END << 14 | ID_CONTROL:
-            if event >> 16 == ID_CONTROL:  # lost events
+            if is_loss(event):
                 self.left = 0
             return False
         if self.left:
@@ -162,6 +167,11 @@ class Writer:
             self.file.seek(0)
             self.file.write(line.ljust(self.room))
             self.file.seek(0, 2)
+
+    def clear(self):
+        """Remove the chunks that have been written."""
+        self.file.seek(self.room + 1)
+        self.file.truncate()
 
     def chunk(self, ns, data):
         self.file.write(CHUNK.pack(BUFFERED if ns is None else ns, len(data)) + data)

@@ -76,6 +76,33 @@ class Record(unittest.TestCase):
         self.assertEqual((cap.clock, cap.events[1].name), (72e6, "work"))
         self.assertEqual(cap.info["core"], "Cortex-M4")
 
+    def test_gap_after_the_buffered_events(self):
+        old = "".join(event(ticks, 1) for ticks in (10, 20, 30, 40))
+        loss, new = event(900, 0x3FFF, 0, 7), event(900, 3) + event(910, 1)
+        memory = VALID | {RTT + 36: 32}
+        for stream in ([old + loss + new], [old, loss, new]):
+            code, out, err = self.run_tool("-t", "0.4", memory=memory, stream=stream)
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn(" 2 events", out)
+            got, cap = self.times()
+            self.assertEqual((got, cap.damage), ([(True, 0), (True, 10)], 0))
+            self.assertEqual(cap.events[1].name, "work")
+        self.run_tool("-t", "0.2", "--reset", memory=memory, after_reset=memory,
+                      stream=[old + loss + new])
+        self.assertEqual([ticks for _, ticks in self.times()[0]], [0, 10, 20, 30, 890, 890, 900])
+
+    def test_buffered_events_without_a_gap(self):
+        old, sample = event(10, 1) + event(20, 2), event(30, 0x3FFF, 3, 1) + event(30, 5, 3)
+        for new, live in (("", []), (sample, [(True, 20)])):
+            self.run_tool("-t", "0.2", memory=VALID | {RTT + 36: 16}, stream=[old + new])
+            self.assertEqual(self.times()[0], [(False, 0), (False, 10)] + live)
+
+    def test_events_lost_during_the_recording(self):
+        _, _, err = self.run_tool("-t", "0.3", stream=[event(1, 1), event(9, 0x3FFF, 0, 4)
+                                                       + event(9, 1)])
+        self.assertIn("4 events were lost", err)
+        self.assertEqual([ticks for _, ticks in self.times()[0]], [0, 8, 8])
+
     def test_buffer_that_starts_inside_a_value(self):
         upper = 0xFFFF0001
         half, rest = event(1, 5, 3), event(2, 6)

@@ -98,13 +98,15 @@ class Link(unittest.TestCase):
         self.assertEqual(cap.events[0x3D01].type, "")
 
     def test_events_from_before_the_recording(self):
-        lost = events(2, (6, MARK, 1, 0), (9, MARK, ID_CONTROL, 5), (9, MARK, 1, 0))
-        code, out, err = self.tcp("-t", "0.4", data=[
-            info(waiting=3) + marks(0, 4, 5) + lost + info(5, waiting=9) + marks(5, 10)])
-        self.assertEqual((code, err), (0, ""))
-        self.assertIn("5 events in", out)
-        self.assertEqual([ns is not None for ns, *_ in capture.read(self.output).records()],
-                         [False] * 3 + [True] * 3)
+        loss = events(3, (9, MARK, ID_CONTROL, 5), (9, MARK, 1, 0))
+        for data, live in ((info(3, waiting=9) + marks(3, 9, 10), [False] * 3 + [True] * 2),
+                           (loss + info(5, waiting=9) + marks(5, 10), [True] * 2)):
+            code, out, err = self.tcp("-t", "0.4", data=[
+                info(waiting=3) + marks(0, 4, 5, 6) + data])
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn(f" {len(live)} events in", out)
+            self.assertEqual([ns is not None for ns, *_ in capture.read(self.output).records()],
+                             live)
 
     def test_joins_a_running_stream(self):
         half = events(65534, (7, VALUE, 5, 1), (8, MARK, 1, 0), flags=SECOND_HALF)

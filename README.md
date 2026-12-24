@@ -84,8 +84,9 @@ probe or a J-Link. It has been tested with an ST-Link V2.
 | `--openocd-config FILE` | Uses an OpenOCD file for the probe and the target |
 | `--server HOST:PORT` | Uses an OpenOCD that is already running, through its Tcl port |
 
-A recording starts with the events already in the buffer. If the buffer was
-full, a gap follows them.
+A recording starts with the events already in the buffer. If the buffer was full
+and later events were lost, `flextrace record` removes the events from before the
+gap. With `--reset`, it keeps them because they show the start of the program.
 
 `--open` serves the trace on port 9001 of the local host, and Perfetto loads it
 in the browser. The trace is not uploaded. `flextrace convert` writes a

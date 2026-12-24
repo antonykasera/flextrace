@@ -1,5 +1,9 @@
 # flextrace changelog
 
+## Unreleased
+
+- `flextrace record` removes the events from before the recording if events were lost after them. Perfetto used to show a gap as long as the time since the previous recording.
+
 ## v0.5.0 (2026-12-24)
 
 - With `FTR_KEEP_LATEST`, new events replace the oldest ones when the buffer is full. `flextrace record` waits for `ftr_stop()` and saves the last events before it.
