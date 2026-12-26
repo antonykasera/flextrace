@@ -295,11 +295,13 @@ with urllib.request.urlopen(url) as r:
 
     def open_page(self, page):
         browser = f"{sys.executable} {page} %s".replace("\\", "/")
-        return subprocess.Popen(
+        process = subprocess.Popen(
             [sys.executable, "-B", TOOL, "convert", "--open", "--clock", "1e6",
              self.file("t.bin", pack((0, 0, 1, 0)))], stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, creationflags=ctrl_c.FLAGS,
             env=dict(os.environ, BROWSER=browser))
+        self.addCleanup(process.kill)
+        return process
 
     def test_partial_event(self):
         r = self.run_tool(self.file("t.bin", pack((0, 0, 1, 0)) + b"abc"), "--clock", "1e6")
