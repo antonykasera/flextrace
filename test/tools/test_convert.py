@@ -11,13 +11,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 TOOL = os.path.join(ROOT, "tools", "flextrace")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ctrl_c  # noqa: E402
 import flextrace  # noqa: E402
-from flextrace import capture, chrome as fd, names  # noqa: E402
+from flextrace import capture, chrome as fd, names, perfetto  # noqa: E402
 from flextrace.elf import Elf  # noqa: E402
 from flextrace.names import Event  # noqa: E402
 
@@ -279,6 +280,10 @@ with urllib.request.urlopen(url) as r:
         out, err = process.communicate(timeout=20)
         self.assertEqual((process.returncode, err), (0, ""))
         self.assertIn('https://ui.perfetto.dev {"', out)
+
+    def test_server_without_a_name_lookup(self):
+        with mock.patch("socket.getfqdn", side_effect=AssertionError):
+            perfetto.Server(("127.0.0.1", 0), perfetto.Handler).server_close()
 
     def test_interrupt_while_waiting_for_the_page(self):
         process = self.open_page(self.file("page.py", b""))

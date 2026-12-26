@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import http.server
+import socketserver
 import threading
 import webbrowser
 
@@ -12,6 +13,12 @@ from .errors import ToolError
 
 PAGE = "https://ui.perfetto.dev"
 PORT = 9001  # the local port that Perfetto's security policy allows
+
+
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer also looks up the host name, which can take 35 s on macOS
+        socketserver.TCPServer.server_bind(self)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -41,7 +48,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 def show(parts):
     """Open Perfetto and serve the JSON text in parts until the page has loaded it."""
     try:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
         raise ToolError(f"Port {PORT} is in use, and Perfetto loads local traces from that port. "
                         f"Close the program that uses it, or open the .json file in {PAGE}."
