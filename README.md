@@ -694,6 +694,9 @@ The library needs a GCC or clang compiler. The `flextrace` command needs Python
 3.11 or later, and OpenOCD 0.12 or later to record. It also runs from a checkout
 without being installed, as `python3 lib/flextrace/tools/flextrace`.
 
+The tests of the command run on Linux, Windows and macOS. Recordings with a debug
+probe have been tested on Linux.
+
 A project can keep a copy of `include/ftr.h` and define `FTR_DISABLE` to build
 without the rest of flextrace. The trace calls then compile to no code.
 
