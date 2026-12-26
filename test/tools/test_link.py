@@ -160,8 +160,10 @@ class Link(unittest.TestCase):
         import termios
         host, device = pty.openpty()
         process = self.start("--serial", os.ttyname(device), "--baud", "230400", "-t", "0.6")
-        time.sleep(0.4)
-        self.assertEqual(termios.tcgetattr(device)[4], termios.B230400)
+        deadline = time.monotonic() + 20
+        while termios.tcgetattr(device)[4] != termios.B230400:
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
         os.write(host, info() + marks(0, 0x11, 0x0A0D, 0x1303))
         code, _, err = self.finish(process)
         os.close(host)
