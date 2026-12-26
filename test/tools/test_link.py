@@ -24,6 +24,7 @@ from flextrace.link import END, INFO, RECOVERED, SECOND_HALF, START  # noqa: E40
 
 PACKETS = os.environ.get("FTR_PACKETS")
 PROGRAM = os.environ.get("FTR_STREAM", PACKETS)
+CLOSED = "flextrace: The connection was closed, which ended the recording.\n"
 
 
 def frame(flags, sent, data=b""):
@@ -87,9 +88,9 @@ class Link(unittest.TestCase):
         task = struct.pack("16s", b"control")
         queue = struct.pack("15sB", b"", 3)
         data = info(ident=0x3D01, entry=task) + marks(0, 5, 6) + info(2, 0, 0x3C02, queue)
-        code, out, err = self.tcp("-t", "0.4", data=[data[:20], data[20:], marks(2, 9)])
-        self.assertEqual((code, err), (0, ""))
-        self.assertIn("timestamps at 1 MHz.\n", out)
+        code, out, err = self.tcp(data=[data[:20], data[20:], marks(2, 9)])
+        self.assertEqual((code, err), (0, CLOSED))
+        self.assertIn("timestamps at 1 MHz. Press Ctrl-C to stop.\n", out)
         self.assertIn("3 events in", out)
         cap = capture.read(self.output)
         self.assertEqual([(ns is not None, t) for ns, t, *_ in cap.records()],
@@ -111,8 +112,8 @@ class Link(unittest.TestCase):
 
     def test_joins_a_running_stream(self):
         half = events(65534, (7, VALUE, 5, 1), (8, MARK, 1, 0), flags=SECOND_HALF)
-        code, _, err = self.tcp("-t", "0.4", data=[marks(65533, 1)[4:], half, info(0), marks(0, 9)])
-        self.assertEqual((code, err), (0, ""))
+        code, _, err = self.tcp(data=[marks(65533, 1)[4:], half, info(0), marks(0, 9)])
+        self.assertEqual((code, err), (0, CLOSED))
         self.assertEqual(self.records(), [(MARK, 1, 0), (MARK, 1, 0)])
         self.assertNotIn(0, capture.read(self.output).events)
 
@@ -120,14 +121,13 @@ class Link(unittest.TestCase):
         damaged = bytearray(marks(1, 2, 3))
         damaged[8] ^= 4
         half = events(3, (4, VALUE, 5, 1), (5, MARK, 1, 0), flags=SECOND_HALF)
-        code, _, err = self.tcp("-t", "0.4", data=[info(), marks(0, 1), damaged, half])
+        code, _, err = self.tcp(data=[info(), marks(0, 1), damaged, half])
         self.assertEqual(code, 0)
         self.assertIn("2 events were lost because the buffer was full or packets were damaged", err)
         self.assertEqual(self.records(), [(MARK, 1, 0), (MARK, ID_CONTROL, 2), (MARK, 1, 0)])
 
     def test_loss_before_an_info_packet(self):
-        self.tcp("-t", "0.4", data=[info(65535), marks(65535, 1), info(3), marks(3, 9),
-                                        marks(4, 9)])
+        self.tcp(data=[info(65535), marks(65535, 1), info(3), marks(3, 9), marks(4, 9)])
         self.assertEqual(self.records(), [(MARK, 1, 0), (MARK, ID_CONTROL, 3), (MARK, 1, 0),
                                           (MARK, 1, 0)])
 
@@ -137,8 +137,7 @@ class Link(unittest.TestCase):
             0, "flextrace: The target was reset, which ended the recording.\n"))
         self.assertEqual(self.records(), [(MARK, 1, 0)])
         code, _, err = self.tcp(data=[info(), marks(0, 5)])
-        self.assertEqual((code, err), (
-            0, "flextrace: The connection was closed, which ended the recording.\n"))
+        self.assertEqual((code, err), (0, CLOSED))
         self.assertEqual(self.records(), [(MARK, 1, 0)])
 
     def test_recovered_events(self):
