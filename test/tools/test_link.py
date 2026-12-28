@@ -20,7 +20,7 @@ sys.path.insert(0, TOOLS)
 import ctrl_c  # noqa: E402
 from flextrace import capture  # noqa: E402
 from flextrace.capture import ID_CONTROL, MARK, VALUE  # noqa: E402
-from flextrace.link import END, INFO, RECOVERED, SECOND_HALF, START  # noqa: E402
+from flextrace.link import END, INFO, RECOVERED, SECOND_HALF, START, Packets  # noqa: E402
 
 PACKETS = os.environ.get("FTR_PACKETS")
 PROGRAM = os.environ.get("FTR_STREAM", PACKETS)
@@ -200,6 +200,56 @@ class Link(unittest.TestCase):
         self.assertEqual([v for kind, ident, v in got if ident == 2],
                          [i * 70000 for i in range(2000)])
         self.assertEqual(capture.read(self.output).events[0x3D01].name, "control")
+
+
+class ClockChanges(unittest.TestCase):
+    MARK = struct.pack("<II", 0, MARK << 30 | 1 << 16)
+    START = info(0), frame(0, 0, MARK), frame(0, 3, MARK * 2)  # two records are lost
+
+    def received(self, *frames):
+        class Port:
+            def recv(self, _):
+                return b"".join(frames)
+        cap = capture.Capture(Packets(Port()).read(), 1_000_000)
+        return ["lost" if (kind, ident) == (MARK, ID_CONTROL) else value if kind == VALUE else "mark"
+                for *_, kind, ident, value in cap.records()]
+
+    @staticmethod
+    def settings(sent, clock, waiting):
+        return frame(INFO, sent, struct.pack("<BIH16sI", 6, clock, 0, b"", waiting))
+
+    def test_lost_change(self):
+        start = [1_000_000, "mark", "lost", "mark", "mark"]
+        for waiting, end in (0, [5, "mark", "mark"]), (1, ["mark", 5, "mark"]):
+            self.assertEqual(self.received(*self.START, self.settings(5, 5, waiting),
+                                           frame(0, 5, self.MARK * 2)), start + end)
+
+    def test_lost_change_after_the_packet(self):
+        self.assertEqual(self.received(*self.START, self.settings(5, 5, 2),
+                                       frame(0, 5, self.MARK * 2)),
+                         ["mark", "lost"] + ["mark"] * 4)
+
+    def test_lost_change_and_half_a_value(self):
+        self.assertEqual(self.received(*self.START, self.settings(5, 5, 2),
+                                       frame(SECOND_HALF, 6, self.MARK * 3)),
+                         [1_000_000, "mark", "lost", "mark", "mark", "lost", 5, "mark", "mark"])
+
+    def test_change_that_arrived(self):
+        change = capture.clock_records(0, 5)
+        for frames in ([frame(0, 1, change)],
+                       [frame(0, 1, change[:8]), frame(SECOND_HALF, 2, change[8:])]):
+            self.assertEqual(self.received(info(0), frame(0, 0, self.MARK), *frames,
+                                           frame(0, 4, self.MARK), self.settings(5, 5, 0),
+                                           frame(0, 5, self.MARK)),
+                             [1_000_000, "mark", 5, "lost", "mark", "mark"])
+
+    def test_count_that_wrapped(self):
+        self.assertEqual(self.received(*self.START, self.settings(5, 5, 0),
+                                       frame(0, 5, self.MARK * 2),
+                                       frame(0, 7, capture.clock_records(0, 7)),
+                                       frame(0, 4, self.MARK * 3)),
+                         [1_000_000, "mark", "lost", "mark", "mark", 5, "mark", "mark", 7,
+                          "lost", "mark", "mark", "mark"])
 
 
 if __name__ == "__main__":

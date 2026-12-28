@@ -15,16 +15,19 @@ from .names import EARLIER, ID_EXCEPTION, ID_QUEUE, ID_TASK, Event, from_entry
 
 TYPE = "flextrace capture"
 START = b'{"type": "flextrace capture"'
-FORMAT = 4
-KEEP_LATEST = 5  # format of firmware built with FTR_KEEP_LATEST
+FORMAT = 5
+KEEP_LATEST = 5, 7  # formats of firmware built with FTR_KEEP_LATEST
+NEWEST = 7  # format of firmware
 CHUNK = struct.Struct("<QI")  # arrival time in nanoseconds, number of bytes
 BUFFERED = 2**64 - 1  # arrival time of records from before the recording
 WRAP = 1 << 32
 RECORD = 8
 MAX_LATENCY = 0.05  # seconds that a record may take to reach the host
 MARK, BEGIN, END, VALUE = range(4)
+ID_CLOCK = 0x3FFE
 ID_CONTROL = 0x3FFF
 NAME_PATTERN = struct.pack("<H", END << 14 | ID_CONTROL)
+CLOCK_PATTERNS = [struct.pack("<H", kind << 14 | ID_CLOCK) for kind in (BEGIN, END)]
 
 
 def newer_format(subject, version, known):
@@ -40,6 +43,29 @@ def is_upper(event):
 def is_loss(event):
     """Return whether word 1 of a record reports lost events."""
     return event >> 16 == MARK << 14 | ID_CONTROL
+
+
+def clock_records(time, clock):
+    """Return the records for a new frequency of the timestamps."""
+    return struct.pack("<IIII", time, (VALUE << 14 | ID_CONTROL) << 16 | clock >> 16,
+                       time, (BEGIN << 14 | ID_CLOCK) << 16 | clock & 0xFFFF)
+
+
+def clocks(chunks):
+    """Yield (kind, frequency) of the clock records. BEGIN has the new frequency."""
+    end = b""
+    for data in chunks:
+        # a record of a 32-bit value can be at the end of the previous chunk
+        data = end + data
+        end = data[-RECORD:]
+        if any(pattern in data for pattern in CLOCK_PATTERNS):
+            upper = None
+            for _, event in struct.iter_unpack("<II", data):
+                if event >> 16 & 0x3FFF == ID_CLOCK and upper is not None:
+                    clock = upper << 16 | event & 0xFFFF
+                    if clock:
+                        yield event >> 30, clock
+                upper = event & 0xFFFF if is_upper(event) else None
 
 
 def signed(value, bits):
@@ -77,6 +103,14 @@ class Capture:
         self.info = info or {}
         self.damage = damage  # bytes ignored at the end of the file
         self.earlier = self._earlier_names()
+        self.first_clock = clock
+        self.changes = list(clocks(data for _, data in chunks))
+        if self.changes:
+            kind, old = self.changes[0]
+            if kind == END:
+                self.first_clock = old
+            # the highest frequency keeps the resolution of the timestamps
+            self.clock = max(self.first_clock, *(new for _, new in self.changes))
 
     def _earlier_names(self):
         """Return {id: [number of the name per use of the ID]} and add the names to events."""
@@ -96,23 +130,39 @@ class Capture:
         return numbers
 
     def records(self):
-        """Yield (nanoseconds or None, unwrapped ticks, kind, id, value)."""
+        """Yield (nanoseconds or None, unwrapped ticks, kind, id, value).
+
+        The ticks have the frequency self.clock. If the clock changes, the frequencies are
+        yielded as values of ID_CONTROL.
+        """
         ticks, last, last_ns, upper = 0, None, None, None
+        clock, changed_at, counted = self.first_clock, 0, 0
         uses = {ident: iter(numbers) for ident, numbers in self.earlier.items()}
         current = {ident: next(numbers) for ident, numbers in uses.items()}
         names = NameRecords()
         for ns, data in self.chunks:
             for time, event in struct.iter_unpack("<II", data):
-                if last is not None:
+                if last is None:
+                    if self.changes:
+                        yield ns, 0, VALUE, ID_CONTROL, clock
+                else:
                     step = (time - last) % WRAP
                     if last_ns is not None and ns is not None:
-                        expected = (ns - last_ns) * self.clock / 1e9
+                        expected = (ns - last_ns) * clock / 1e9
                         step += max(0, round((expected - step) / WRAP)) * WRAP
-                    ticks += step
+                    counted += step
+                    ticks = changed_at + (counted if clock == self.clock else
+                                          round(counted * self.clock / clock))
                 last, last_ns = time, ns
                 kind, ident, value = event >> 30, event >> 16 & 0x3FFF, event & 0xFFFF
                 if is_upper(event):
                     upper = value
+                    continue
+                if ident == ID_CLOCK:
+                    if kind == BEGIN and upper is not None and (upper or value):
+                        clock, changed_at, counted = upper << 16 | value, ticks, 0
+                        yield ns, ticks, VALUE, ID_CONTROL, clock
+                    upper = None
                     continue
                 if kind == VALUE:
                     value = signed(value, 16) if upper is None else signed(upper << 16 | value, 32)

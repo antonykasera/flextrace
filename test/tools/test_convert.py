@@ -159,6 +159,61 @@ class Capture(unittest.TestCase):
             self.assertAlmostEqual(trace / host, hz / 1e6, delta=0.02)
 
 
+def clock_change(t, old, new):
+    return [(t, kind, ident, value) for clock, change in ((old, fd.END), (new, fd.BEGIN))
+            for kind, ident, value in ((fd.VALUE, fd.ID_CONTROL, clock >> 16),
+                                       (change, fd.ID_CLOCK, clock))]
+
+
+class ClockChanges(unittest.TestCase):
+    EVENTS = [(0, fd.MARK, 1, 0), (1000, fd.MARK, 1, 0), *clock_change(3000, 1_000_000, 100_000),
+              (3100, fd.MARK, 1, 0), *clock_change(3200, 100_000, 4_000_000),
+              (7202, fd.MARK, 1, 0)]
+
+    def times(self, data, clock):
+        return [(e["ph"], e["ts"]) for e in convert(data, clock)["traceEvents"]
+                if e["ph"] != "M"]
+
+    def test_times(self):
+        for clock in 4_000_000, 1_000_000, 123_457:
+            got = self.times(pack(*self.EVENTS), clock)
+            self.assertEqual([ph for ph, _ in got], list("CiiCiCi"))
+            for (_, us), expected in zip(got, (0, 0, 1000, 3000, 4000, 5000, 6000.5)):
+                self.assertAlmostEqual(us, expected, places=3)
+
+    def test_counter(self):
+        trace = convert(pack(*self.EVENTS), 1e6)["traceEvents"]
+        self.assertEqual([e["args"] for e in trace if e["ph"] == "C"],
+                         [{"MHz": 1.0}, {"MHz": 0.1}, {"MHz": 4.0}])
+        self.assertIn("clock", [e["args"]["name"] for e in trace if e["ph"] == "M"])
+
+    def test_change_cut_at_the_start(self):
+        for cut, expected in (1, (0, 0, 1000, 2000, 3000.5)), (3, (0, 1000, 2000, 3000.5)):
+            got = self.times(pack(*self.EVENTS[2 + cut:]), 4_000_000)
+            self.assertEqual(len(got), len(expected))
+            for (_, us), want in zip(got, expected):
+                self.assertAlmostEqual(us, want, places=3)
+
+    def test_change_in_two_chunks(self):
+        data = pack(*self.EVENTS)
+        for cut in range(8, len(data), 8):
+            cap = capture.Capture([(None, data[:cut]), (None, data[cut:])], 2e6)
+            self.assertEqual([t // 4 for _, t, *_ in cap.records()],
+                             [0, 0, 1000, 3000, 4000, 5000, 6000])
+
+    def test_wraps(self):
+        for old, new, ticks in (1_000_000, 100_000_000, 10**10), (100_000_000, 1_000_000, 10**8):
+            chunks = [(0, pack((0, fd.MARK, 1, 0), *clock_change(0, old, new))),
+                      (100 * 10**9, pack((ticks, fd.MARK, 1, 0)))]
+            cap = capture.Capture(chunks, old)
+            *_, last = cap.records()
+            self.assertEqual(last[1] / cap.clock, 100)
+
+    def test_frequency_of_zero(self):
+        got = self.times(pack((0, fd.MARK, 1, 0), *clock_change(5, 0, 0), (9, fd.MARK, 1, 0)), 1e6)
+        self.assertEqual(got, [("i", 0), ("i", 9)])
+
+
 class CommandLine(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -187,7 +242,7 @@ class CommandLine(unittest.TestCase):
         path = self.capture(record(None, (0, 0, 1, 0)), record(5, (2, fd.VALUE, 2, 30)))
         cap = capture.read(path)
         self.assertEqual(cap.chunks, [record(None, (0, 0, 1, 0)), record(5, (2, 3, 2, 30))])
-        self.assertEqual((cap.info["format"], cap.clock, cap.damage), (4, 1e6, 0))
+        self.assertEqual((cap.info["format"], cap.clock, cap.damage), (5, 1e6, 0))
         self.assertEqual(cap.events[2], Event("level", "%", 0.1))
 
     def test_cut_capture_file(self):
@@ -242,6 +297,11 @@ Events:    2, 4 lost
                                 ([record(None, (0, 0, 1, 0), (3_000_000, 0, 1, 0))], "3.000")):
             r = self.run_tool(self.capture(*chunks), command="info")
             self.assertIn(f"Duration:  {seconds} s\n", r.stdout)
+
+    def test_info_of_clock_changes(self):
+        r = self.run_tool(self.capture((None, pack(*ClockChanges.EVENTS))), command="info")
+        self.assertIn("Clock:     0.1, 1, 4 MHz\n", r.stdout)
+        self.assertIn("Duration:  0.006 s\nEvents:    4, 0 lost\n", r.stdout)
 
     def test_info_of_program(self):
         r = self.run_tool(os.environ["FTR_STREAM"], command="info")

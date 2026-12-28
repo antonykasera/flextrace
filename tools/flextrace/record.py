@@ -61,13 +61,17 @@ class Target:
                 raise ToolError("The firmware has not called ftr_init. Call it before the first "
                                 "event, or record from the reset with --reset.")
             time.sleep(0.02)
-        if version > capture.KEEP_LATEST:
+        if version > capture.NEWEST:
             raise ToolError(capture.newer_format("The firmware uses trace format", version,
-                                                 capture.KEEP_LATEST))
+                                                 capture.NEWEST))
         if clock == 0:
             raise ToolError("The clock_hz argument of ftr_init is 0. Pass the frequency of the "
                             "timestamps.")
         return version, clock
+
+    def clock(self):
+        """Return the frequency of the timestamps at the last event in the buffer."""
+        return self.server.words(self.info + 8, 1)[0]
 
     def recovered(self):
         # firmware older than ftr_recover has a shorter ftr_info
@@ -193,7 +197,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
     if reset:
         target.reset()
     version, clock = target.wait_for_init()
-    keep = version == capture.KEEP_LATEST
+    keep = version in capture.KEEP_LATEST
     if keep and until is not None:
         raise ToolError("--until cannot be used with FTR_KEEP_LATEST. Call ftr_stop in the "
                         "firmware after the event.")
@@ -213,6 +217,7 @@ def record(elf, server, output, events, seconds=None, until=None, reset=False):
         data = target.latest()
         if not data:
             raise ToolError(NO_EVENTS)
+        clock = target.clock()
         writer = capture.Writer(output, clock, {**events, **target.names()}, info)
         writer.chunk(None, data)
         writer.close()
@@ -259,14 +264,14 @@ def save(stream, get_names, room, output, clock, events, info, seconds, until, k
                     count, data = 0, data[capture.RECORD:]
                 for at in range(4, len(data), capture.RECORD):
                     event, = struct.unpack_from("<I", data, at)
-                    ident, kind = event >> 16 & 0x3FFF, event >> 30
-                    if ident != capture.ID_CONTROL:
+                    ident = event >> 16 & 0x3FFF
+                    if ident < capture.ID_CLOCK:
                         count += 1
                         live = live or ns is not None
                         if ident == until and ns is not None:
                             data, done = data[:at + 4], True
                             break
-                    elif kind == capture.MARK and live:
+                    elif capture.is_loss(event) and live:
                         lost += event & 0xFFFF
                 writer.chunk(ns, data)
                 if done:

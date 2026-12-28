@@ -86,6 +86,10 @@ class Packets:
         self.damaged = self.lost = 0
         self.recovered = False
         self.waiting = 0  # events in the buffer when the recording started
+        self.current = None  # frequency at the last event received
+        self.end = b""  # last record received
+        self.unsure = False  # true if a clock change can be among the lost events
+        self.check = None  # (number of events sent, frequency after them)
         self.finished = False
         self.reason = None  # why the recording ended before the user stopped it
         self.start = time.monotonic_ns()
@@ -149,29 +153,57 @@ class Packets:
         first = self.next is None
         gap = 0 if first else (sent - self.next) & 0xFFFF
         self.lost += gap
+        self.unsure |= gap > 0
         self.next = sent
         self.recovered = bool(flags & RECOVERED)
         if flags & INFO:
-            self._settings(data, first)
+            self._settings(sent, data, first)
             return b""
         self.next = sent + len(data) // capture.RECORD
         if flags & END:
             self._end()
         if flags & SECOND_HALF and (first or self.lost):
             data = data[capture.RECORD:]
+            sent += 1
+        data = self._follow_clock(sent, data)
         if self.lost and data:
             mark = capture.MARK << 30 | capture.ID_CONTROL << 16 | self.lost & 0xFFFF
             data = data[:4] + struct.pack("<I", mark) + data
             self.lost = 0
         return data
 
-    def _settings(self, data, first):
+    def _follow_clock(self, sent, data):
+        """Add clock records to the data if a change was in a lost packet."""
+        at = 0
+        if self.check:
+            count, clock = self.check
+            at = (count - sent & 0xFFFF) * capture.RECORD
+            if at < len(data):
+                self.check = None
+                self._note_clock(data[:at])
+                if clock != self.current:
+                    time, = struct.unpack_from("<I", data, at)
+                    data = data[:at] + capture.clock_records(time, clock) + data[at:]
+            else:
+                at = 0
+        self._note_clock(data[at:])
+        return data
+
+    def _note_clock(self, data):
+        for kind, clock in capture.clocks([self.end, data]):
+            if kind == capture.BEGIN:
+                self.current = clock
+        self.end = data[-capture.RECORD:] or self.end
+
+    def _settings(self, sent, data, first):
         version, self.clock, ident, entry, waiting = SETTINGS.unpack(data)
         if first:
-            self.waiting = waiting
-        if version > capture.KEEP_LATEST:
+            self.waiting, self.current = waiting, self.clock
+        if self.unsure:
+            self.check, self.unsure = (sent + waiting, self.clock), False
+        if version > capture.NEWEST:
             raise ToolError(capture.newer_format("The firmware uses trace format", version,
-                                                 capture.KEEP_LATEST))
+                                                 capture.NEWEST))
         if ident:
             self.names[ident] = names.from_entry(ident, entry)
 

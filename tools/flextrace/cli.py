@@ -146,7 +146,7 @@ def program_info(elf):
 
 def capture_info(cap):
     counts, start, ticks, lost, before = collections.Counter(), 0, 0, 0, 0
-    live = False
+    live, clocks = False, set()
     for ns, ticks, kind, ident, value in cap.records():
         if ident != capture.ID_CONTROL:
             counts[ident] += 1
@@ -154,10 +154,13 @@ def capture_info(cap):
                 live, start, before, lost = True, ticks, lost, 0
         elif kind == capture.MARK:
             lost += value
+        elif kind == capture.VALUE:
+            clocks.add(value)
     for key in ("program", "core", "recorded"):
         if key in cap.info:
             print(f"{key.capitalize() + ':':<10} {cap.info[key]}")
-    print(f"Clock:     {cap.clock / 1e6:g} MHz")
+    print("Clock:     " + ", ".join(f"{hz / 1e6:g}" for hz in sorted(clocks or {cap.clock}))
+          + " MHz")
     print(f"Duration:  {(ticks - start) / cap.clock:.3f} s")
     print(f"Events:    {counts.total()}, {lost} lost"
           + (f", {before} lost before the recording started" if before else ""))

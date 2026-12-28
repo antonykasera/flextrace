@@ -192,12 +192,12 @@ class Record(unittest.TestCase):
 
     def test_latest_events_of_a_running_trace(self):
         ring = 0x20000000
-        memory = VALID | {INFO + 4: 5, INFO + 12: 31, RTT + 28: ring, RTT + 32: 32, RTT + 36: 8,
+        memory = VALID | {INFO + 4: 7, INFO + 12: 31, RTT + 28: ring, RTT + 32: 32, RTT + 36: 8,
                           ring: 1, ring + 4: 6 << 16}
         for stop in ("-t", "0.2"), ("Ctrl-C",):
             open(self.output + ".log", "w").close()
             process = self.start(*(stop if stop[0] == "-t" else ()), memory=memory,
-                                 commands=self.output + ".log")
+                                 commands=self.output + ".log", after_stop={INFO + 8: 5})
             process.stdout.readline()
             if stop[0] == "Ctrl-C":
                 time.sleep(0.5)
@@ -209,6 +209,7 @@ class Record(unittest.TestCase):
                 writes = [line.split()[1:] for line in f if line.startswith("write_memory")]
             self.assertEqual(writes, [[hex(INFO + 12), "32", "0"], [hex(RTT + 40), "32", "8"],
                                       [hex(INFO + 12), "32", "31"]])
+            self.assertEqual(capture.read(self.output).clock, 5)
 
     def test_recovered_events(self):
         ring = 0x20000000
@@ -230,6 +231,15 @@ class Record(unittest.TestCase):
         self.assertIn("Call ftr_stop", self.error("--until", "tick", memory=memory))
         self.assertIn("No events arrived", self.error(memory=memory))
 
+    def test_clock_change(self):
+        change = event(20, 0x3FFF, 3, 0x7A) + event(20, 0x3FFE, 1, 0x1200)
+        code, out, err = self.run_tool("-t", "0.3", memory=VALID | {INFO + 4: 6},
+                                       stream=[event(1, 1) + change + event(8020, 1)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(" 2 events in", out)
+        times, _ = self.times()
+        self.assertEqual(times[-1][1], 19 + 9 * 8000)
+
     def test_reset(self):
         code, _, err = self.run_tool("--reset", "-t", "0.3", memory=VALID | {INFO + 8: 1},
                                      after_reset=VALID, stream=[event(1, 1)])
@@ -246,7 +256,7 @@ class Record(unittest.TestCase):
     def test_target_messages(self):
         self.assertIn("is not " + PROGRAM, self.error(flip=1))
         self.assertIn("has not called ftr_init", self.error(memory={}))
-        self.assertIn("trace format 7", self.error(memory=VALID | {INFO + 4: 7}))
+        self.assertIn("trace format 8", self.error(memory=VALID | {INFO + 4: 8}))
         self.assertIn("clock_hz", self.error(memory=VALID | {INFO + 8: 0}))
         self.assertIn("No events arrived", self.error("-t", "0.2"))
         other = self.output + ".elf"

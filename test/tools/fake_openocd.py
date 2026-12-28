@@ -18,8 +18,8 @@ sys.path.insert(0, FAKE["tools"])
 from flextrace.elf import Elf  # noqa: E402
 
 memory = {int(address): word for address, word in FAKE.get("memory", {}).items()}
-after_reset, after_stream = ({int(address): word for address, word in FAKE.get(key, {}).items()}
-                             for key in ("after_reset", "after_stream"))
+after_reset, after_stream, after_stop = ({int(address): word for address, word in FAKE.get(key, {}).items()}
+                             for key in ("after_reset", "after_stream", "after_stop"))
 start, code = Elf(FAKE["elf"]).code()
 for i, word in enumerate(struct.unpack_from(f"<{len(code) // 4}I", code)):
     memory[start + 4 * i] = word ^ FAKE.get("flip", 0)
@@ -42,6 +42,8 @@ def run(command):
         return " ".join(hex(memory.get(address + 4 * i, 0)) for i in range(int(words[3])))
     if words[0] == "write_memory":
         memory[int(words[1], 0)] = int(words[3], 0)
+        if words[3] == "0":
+            memory.update(after_stop)
     if words[0] == "resume":
         memory.update(after_reset)
     if words[:3] == ["rtt", "server", "start"]:

@@ -7,7 +7,7 @@
 import collections
 import functools
 
-from .capture import BEGIN, END, ID_CONTROL, MARK, VALUE
+from .capture import BEGIN, END, ID_CLOCK, ID_CONTROL, MARK, VALUE
 from .names import Event, lookup
 from .tracker import FULL, NOTIFIED, Tracker, Wait, is_interrupt, is_queue, is_task, split
 
@@ -33,6 +33,8 @@ def convert(capture):
     def event(ident):
         if ident == ID_CONTROL:
             return Event("recording")
+        if ident == ID_CLOCK:
+            return Event("clock")
         return lookup(ident, capture.events)
 
     def label(state):
@@ -75,6 +77,8 @@ def convert(capture):
             emit("i", ID_CONTROL, us, name="recording started", s="t")
         buffered = ns is None
         if ident == ID_CONTROL:
+            if kind == VALUE:
+                emit("C", ID_CLOCK, us, args={"MHz": value / 1e6})
             if kind not in (MARK, BEGIN):
                 continue
             if tracker:
