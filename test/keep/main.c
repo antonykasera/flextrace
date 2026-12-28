@@ -118,6 +118,36 @@ static void test_recover(void) {
   ASSERT_EQ(held_event(0), event(0, 8, 0));
 }
 
+static void test_clock(void) {
+  static uint32_t buf[16]; /* holds 7 events */
+  ftr_init(buf, sizeof buf, 1U);
+  for (uint32_t i = 1; i <= 5U; i++) {
+    ftr_mark(i);
+  }
+  ftr_clock(0x50003U);
+  ASSERT_EQ(ftr_info.format, 7);
+  ASSERT_EQ(ftr_info.clock_hz, 0x50003);
+  uint32_t out[14];
+  ftr_stop();
+  ftr_clock(9U);
+  ASSERT_EQ(ftr_info.clock_hz, 0x50003);
+  memset(&ftr_info, 0, sizeof ftr_info);
+  ASSERT_EQ(ftr_recover(buf, sizeof buf, 1U), true);
+  ASSERT_EQ(ftr_info.format, 7);
+  ASSERT_EQ(ftr_info.clock_hz, 0x50003);
+  ASSERT_EQ(ftr_read(out, sizeof out), 56);
+  ASSERT_EQ(out[1], event(0, 3, 0));
+  ASSERT_EQ(out[7], event(3, 0x3FFF, 0));
+  ASSERT_EQ(out[9], event(2, 0x3FFE, 1));
+  ASSERT_EQ(out[11], event(3, 0x3FFF, 5));
+  ASSERT_EQ(out[13], event(1, 0x3FFE, 3));
+  ftr_init(buf, sizeof buf, 1U);
+  ftr_mark(1);
+  ASSERT_EQ(ftr_recover(buf, sizeof buf, 1U), true);
+  ASSERT_EQ(ftr_info.format, 5);
+  ASSERT_EQ(ftr_info.clock_hz, 1);
+}
+
 static void test_recover_rejects(void) {
   static uint32_t other[8];
   ftr_init(ring, sizeof ring, 1U);
@@ -200,6 +230,7 @@ int main(void) {
   TEST_RUN(test_value32);
   TEST_RUN(test_stop);
   TEST_RUN(test_recover);
+  TEST_RUN(test_clock);
   TEST_RUN(test_recover_rejects);
   TEST_RUN(test_names);
   TEST_RUN(test_idle_task);

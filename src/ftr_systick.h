@@ -21,10 +21,12 @@
 
 static uint32_t ftr_tick_base;  /* time at the last counted interrupt */
 static uint32_t ftr_tick_ahead; /* 1 if the timer wrapped after that */
+static uint32_t ftr_tick_period;
 
 /* Both functions are called with interrupts masked. */
 FTR_INLINE void ftr_systick_tick(void) {
-  ftr_tick_base += FTR_REG(FTR_SYST_RVR) + 1U;
+  ftr_tick_period = FTR_REG(FTR_SYST_RVR) + 1U;
+  ftr_tick_base += ftr_tick_period;
   (void)FTR_REG(FTR_SYST_CSR); /* clears COUNTFLAG */
   ftr_tick_ahead = (FTR_REG(FTR_ICSR) & FTR_ICSR_PENDSTSET) != 0U;
 }
@@ -40,6 +42,22 @@ FTR_INLINE uint32_t ftr_systick_now(void) {
   }
   return ftr_tick_base + ftr_tick_ahead * period +
          (left != 0U ? period - left : 0U);
+}
+
+/* A write to the reload value or the counter can restart the period. */
+FTR_INLINE void ftr_systick_resume(uint32_t last) {
+  uint32_t now = ftr_systick_now();
+  uint32_t period = FTR_REG(FTR_SYST_RVR) + 1U;
+  if (ftr_tick_ahead != 0U) {
+    /* the pending interrupt ends a period of the old length */
+    ftr_tick_base += ftr_tick_period - period;
+    now += ftr_tick_period - period;
+  }
+  ftr_tick_period = period;
+  uint32_t behind = last - now;
+  if (behind < 0x80000000U) {
+    ftr_tick_base += behind;
+  }
 }
 
 #endif /* FTR_SYSTICK_H */

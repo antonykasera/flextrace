@@ -261,6 +261,120 @@ void test_stop_with_a_full_buffer(void) {
   ASSERT_EQ(e[1].event, event(0, 6, 0));
 }
 
+static void check_clock(const Event *e, uint32_t time, uint32_t old,
+                        uint32_t new) {
+  const uint32_t events[] = {
+      event(3, 0x3FFF, old >> 16), event(2, 0x3FFE, old & 0xFFFFU),
+      event(3, 0x3FFF, new >> 16), event(1, 0x3FFE, new & 0xFFFFU)};
+  for (uint32_t i = 0; i < 4U; i++) {
+    ASSERT_EQ(e[i].time, time);
+    ASSERT_EQ(e[i].event, events[i]);
+  }
+}
+
+void test_clock(void) {
+  static uint32_t buf[16]; /* holds 7 events */
+  Event e[8];
+  ftr_init(buf, sizeof buf, CLOCK);
+  ftr_clock(CLOCK);
+  ASSERT_EQ(ftr_info.format, 4);
+  clock_now = 7;
+  ftr_mark(1);
+  ftr_clock(32768);
+  ASSERT_EQ(ftr_info.format, 6);
+  ASSERT_EQ(ftr_info.clock_hz, 32768);
+  ftr_mark(2);
+  ASSERT_EQ(drain(e, 8), 6);
+  check_clock(&e[1], 7, CLOCK, 32768);
+  ASSERT_EQ(e[5].event, event(0, 2, 0));
+  ftr_init(buf, sizeof buf, CLOCK);
+  ASSERT_EQ(ftr_info.format, 4);
+}
+
+void test_clock_after_a_loss(void) {
+  static uint32_t buf[16];
+  Event e[8];
+  ftr_init(buf, sizeof buf, CLOCK);
+  for (uint32_t i = 0; i < 8U; i++) {
+    ftr_mark(1);
+  }
+  ASSERT_EQ(drain(e, 8), 7);
+  ftr_clock(1000000);
+  ASSERT_EQ(drain(e, 8), 0);
+  ftr_mark(2);
+  ASSERT_EQ(drain(e, 8), 6);
+  ASSERT_EQ(e[0].event, event(0, 0x3FFF, 1));
+  check_clock(&e[1], clock_now, CLOCK, 1000000);
+}
+
+void test_clock_with_a_full_buffer(void) {
+  static uint32_t buf[16];
+  Event e[8];
+  for (uint32_t before = 3; before <= 9U; before++) {
+    uint32_t dropped = before > 7U ? before - 7U : 0U;
+    ftr_init(buf, sizeof buf, CLOCK);
+    for (uint32_t i = 0; i < before; i++) {
+      ftr_mark(1);
+    }
+    ftr_clock(1000000);
+    if (before == 3U) {
+      ASSERT_EQ(drain(e, 8), 7);
+      check_clock(&e[3], clock_now, CLOCK, 1000000);
+      continue;
+    }
+    ASSERT_EQ(ftr_info.clock_hz, CLOCK);
+    ftr_clock(8000000);
+    ASSERT_EQ(drain(e, 1), 1);
+    ftr_mark(2);
+    ASSERT_EQ(drain(e, 8), before - dropped - 1U);
+    clock_now++;
+    ftr_value32(3, 0x10002);
+    ASSERT_EQ(ftr_info.clock_hz, 8000000);
+    ASSERT_EQ(drain(e, 8), 7);
+    ASSERT_EQ(e[0].event, event(0, 0x3FFF, (dropped != 0U ? dropped : 1U) + 1U));
+    check_clock(&e[1], clock_now, CLOCK, 8000000);
+    ASSERT_EQ(e[5].event, event(3, 0x3FFF, 1));
+    ASSERT_EQ(e[6].event, event(3, 3, 2));
+  }
+}
+
+void test_clock_while_stopped(void) {
+  static uint32_t buf[16];
+  Event e[8];
+  ftr_init(buf, sizeof buf, CLOCK);
+  ftr_mark(1);
+  ftr_stop();
+  ftr_clock(5);
+  ASSERT_EQ(ftr_info.clock_hz, CLOCK);
+  ASSERT_EQ(drain(e, 8), 1);
+  ftr_start();
+  ASSERT_EQ(ftr_info.clock_hz, 5);
+  ASSERT_EQ(drain(e, 8), 5);
+  check_clock(e, clock_now, CLOCK, 5);
+  ASSERT_EQ(e[4].event, event(1, 0x3FFF, 0));
+  ftr_stop();
+  ftr_start();
+  ASSERT_EQ(drain(e, 8), 1);
+}
+
+void test_clock_change_dropped(void) {
+  static uint32_t buf[16];
+  Event e[8];
+  ftr_init(buf, sizeof buf, CLOCK);
+  ftr_stop();
+  ftr_clock(5);
+  ftr_clock(CLOCK);
+  ftr_start();
+  ASSERT_EQ(drain(e, 8), 1);
+  ftr_stop();
+  ftr_clock(5);
+  ftr_init(buf, sizeof buf, CLOCK);
+  ftr_stop();
+  ftr_start();
+  ASSERT_EQ(drain(e, 8), 1);
+  ASSERT_EQ(ftr_info.clock_hz, CLOCK);
+}
+
 void test_partial_read(void) {
   ftr_init(ring, sizeof ring, CLOCK);
   ftr_mark(1);
@@ -315,6 +429,11 @@ void test_asserts(void) {
   ASSERT_TRAPS(ftr_init(ring, 16, CLOCK));
   ASSERT_TRAPS(ftr_init(ring, 48, CLOCK));
   ASSERT_TRAPS(ftr_init(ring, sizeof ring, 0));
+  ftr_init(ring, sizeof ring, CLOCK);
+  ASSERT_TRAPS(ftr_clock(1));
+  static uint32_t buf[16];
+  ftr_init(buf, sizeof buf, CLOCK);
+  ASSERT_TRAPS(ftr_clock(0));
   ASSERT_TRAPS(ftr_mark(FTR_ID_MAX + 1U));
   ASSERT_TRAPS(ftr_value32(FTR_ID_MAX + 1U, 0));
 }

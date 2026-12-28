@@ -44,6 +44,7 @@ extern "C" {
 #endif
 
 #define FTR_ID_EXCEPTION 0x3E00U
+#define FTR_ID_CLOCK 0x3FFEU
 #define FTR_ID_CONTROL 0x3FFFU
 #define FTR_KIND_MARK 0U
 #define FTR_KIND_BEGIN 1U
@@ -113,7 +114,7 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz);
  *
  * @param buf      in memory that the startup code does not clear
  * @param size     same as before the reset
- * @param clock_hz same as before the reset
+ * @param clock_hz same as in `ftr_init`
  */
 bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz);
 
@@ -129,6 +130,12 @@ void ftr_stop(void);
 
 /** Continue a stopped trace. */
 void ftr_start(void);
+
+/**
+ * Record a new frequency of the timestamps. Must be called right after the
+ * change. The buffer must have at least 64 bytes.
+ */
+void ftr_clock(uint32_t clock_hz);
 
 /** @cond */
 void ftr_write(uint32_t event);
@@ -171,6 +178,8 @@ FTR_INLINE size_t ftr_read(void *dst, size_t size) {
 FTR_INLINE void ftr_stop(void) {}
 
 FTR_INLINE void ftr_start(void) {}
+
+FTR_INLINE void ftr_clock(uint32_t clock_hz) { (void)clock_hz; }
 
 FTR_INLINE void ftr_tick(void) {}
 

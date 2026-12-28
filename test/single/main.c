@@ -21,6 +21,7 @@ int main(void) {
   ftr_stop();
   (void)ftr_read(buf, sizeof buf);
   ftr_start();
+  ftr_clock(8000000U);
   ftr_isr_enter();
   ftr_isr_exit();
   ftr_begin(WORK);

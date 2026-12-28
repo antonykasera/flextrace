@@ -20,27 +20,29 @@ static uint32_t cycles;
 static uint32_t entered;
 static uint32_t step;
 static uint32_t flag_read;
+static uint32_t period;
 
 static uint32_t reg_read(uint32_t addr) {
   cycles += step;
   switch (addr) {
   case FTR_SYST_RVR:
-    return PERIOD - 1U;
+    return period - 1U;
   case FTR_SYST_CVR:
-    return (PERIOD - cycles % PERIOD) % PERIOD;
+    return (period - cycles % period) % period;
   case FTR_SYST_CSR: {
-    bool flag = cycles / PERIOD != flag_read;
-    flag_read = cycles / PERIOD;
+    bool flag = cycles / period != flag_read;
+    flag_read = cycles / period;
     return flag ? FTR_CSR_COUNTFLAG : 0U;
   }
   default:
-    return cycles / PERIOD != entered ? FTR_ICSR_PENDSTSET : 0U;
+    return cycles / period != entered ? FTR_ICSR_PENDSTSET : 0U;
   }
 }
 
 static void start(uint32_t reads) {
   cycles = entered = flag_read = ftr_tick_base = ftr_tick_ahead = 0;
   step = reads;
+  period = PERIOD;
 }
 
 void test_systick_pending(void) {
@@ -142,4 +144,59 @@ void test_systick_wrap_during_tick(void) {
   entered = 2;
   uint32_t now = ftr_systick_now();
   ASSERT_EQ(now >= 2000U && now <= cycles, true);
+}
+
+void test_systick_restart(void) {
+  start(0);
+  cycles = 900;
+  uint32_t last = ftr_systick_now();
+  cycles = 20;
+  ftr_systick_resume(last);
+  ASSERT_EQ(ftr_systick_now(), last);
+  cycles = 30;
+  ftr_systick_resume(last);
+  ASSERT_EQ(ftr_systick_now(), last + 10U);
+}
+
+void test_systick_change_after_tick(void) {
+  start(0);
+  cycles = 1000;
+  entered = 1;
+  ftr_systick_tick();
+  uint32_t last = ftr_systick_now();
+  period = 5000;
+  cycles = 3;
+  entered = flag_read = 0;
+  ftr_systick_resume(last);
+  ASSERT_EQ(ftr_systick_now(), 1003);
+}
+
+static void change_period(uint32_t cycles_per_tick, uint32_t last) {
+  period = cycles_per_tick;
+  cycles = cycles_per_tick + 3U;
+  entered = 0;
+  ftr_systick_resume(last);
+}
+
+void test_systick_change_while_pending(void) {
+  start(0);
+  cycles = 1000;
+  entered = 1;
+  ftr_systick_tick();
+  cycles = 1500;
+  uint32_t last = ftr_systick_now();
+  change_period(5000, last);
+  ASSERT_EQ(ftr_systick_now(), 2003);
+  change_period(500, last);
+  ASSERT_EQ(ftr_systick_now(), 2003);
+  cycles = 510;
+  ASSERT_EQ(ftr_systick_now(), 2010);
+  entered = 1;
+  ftr_systick_tick();
+  ASSERT_EQ(ftr_systick_now(), 2010);
+  cycles = 1100;
+  last = ftr_systick_now();
+  ASSERT_EQ(last, 2600);
+  change_period(5000, last);
+  ASSERT_EQ(ftr_systick_now(), last);
 }

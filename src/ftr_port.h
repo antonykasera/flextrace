@@ -95,6 +95,7 @@ FTR_INLINE void ftr_barrier(void) { __asm volatile("" ::: "memory"); }
 
 FTR_INLINE void ftr_clock_start(void) {}
 FTR_INLINE void ftr_clock_tick(void) {}
+FTR_INLINE void ftr_clock_resume(uint32_t last) { (void)last; }
 FTR_INLINE uint32_t ftr_now(void) { return ftr_time(); }
 
 #elif defined(FTR_SYSTICK_TIME) || defined(__ARM_ARCH_6M__) ||                 \
@@ -109,6 +110,7 @@ FTR_INLINE void ftr_clock_tick(void) {
   ftr_systick_tick();
   ftr_unlock(key);
 }
+FTR_INLINE void ftr_clock_resume(uint32_t last) { ftr_systick_resume(last); }
 FTR_INLINE uint32_t ftr_now(void) { return ftr_systick_now(); }
 
 #else
@@ -122,6 +124,7 @@ FTR_INLINE void ftr_clock_start(void) {
 }
 
 FTR_INLINE void ftr_clock_tick(void) {}
+FTR_INLINE void ftr_clock_resume(uint32_t last) { (void)last; }
 FTR_INLINE uint32_t ftr_now(void) { return FTR_REG(0xE0001004U); }
 
 #endif

@@ -20,6 +20,9 @@
 #define EVENT_START ((FTR_KIND_BEGIN << 30) | (FTR_ID_CONTROL << 16))
 #define EVENT_NAME ((FTR_KIND_END << 30) | (FTR_ID_CONTROL << 16))
 #define EVENT_UPPER ((FTR_KIND_VALUE << 30) | (FTR_ID_CONTROL << 16))
+#define EVENT_OLD_CLOCK ((FTR_KIND_END << 30) | (FTR_ID_CLOCK << 16))
+#define EVENT_NEW_CLOCK ((FTR_KIND_BEGIN << 30) | (FTR_ID_CLOCK << 16))
+#define CLOCK_SIZE (4U * EVENT_SIZE)
 
 #if defined(__arm__)
 _Static_assert(sizeof(FTR_Rtt) == 48U, "RTT control block layout");
@@ -29,6 +32,12 @@ FTR_KEPT_DATA FTR_Rtt ftr_rtt;
 /* The startup code must clear ftr_info, because its mask enables the writer. */
 FTR_PROBE_DATA FTR_Info ftr_info;
 FTR_Names ftr_names[2];
+
+static uint32_t clock;
+/* set while a clock change is not recorded yet. The linker can drop write_clock
+   from programs that do not call ftr_clock. */
+static void (*write_change)(void);
+static FTR_KEPT_DATA uint32_t changed_clock; /* 0 without a clock change */
 
 #ifndef FTR_KEEP_LATEST
 static uint32_t lost;
@@ -61,6 +70,8 @@ void ftr_init(uint32_t *buf, size_t size, uint32_t clock_hz) {
 #ifndef FTR_KEEP_LATEST
   lost = 0U;
 #endif
+  write_change = NULL;
+  changed_clock = 0U;
   set_info(clock_hz, (uint32_t)size - 1U, 0U);
   ftr_barrier();
   memcpy(ftr_rtt.id, RTT_ID, sizeof RTT_ID);
@@ -74,7 +85,10 @@ bool ftr_recover(uint32_t *buf, size_t size, uint32_t clock_hz) {
       ftr_rtt.up.size != size || wr >= size || rd >= size || wr == rd) {
     return false;
   }
-  set_info(clock_hz, 0U, 1U);
+  set_info(changed_clock != 0U ? changed_clock : clock_hz, 0U, 1U);
+  if (changed_clock != 0U) {
+    ftr_info.format = FTR_FORMAT_CLOCK;
+  }
   return true;
 }
 
@@ -100,7 +114,8 @@ write_after_loss(uint32_t upper, uint32_t event, uint32_t key) {
   uint32_t mask = ftr_info.mask;
   uint32_t wr = ftr_rtt.up.wr;
   uint32_t room = (ftr_rtt.up.rd - wr - 1U) & mask;
-  if (room < (upper != 0U ? 3U : 2U) * EVENT_SIZE) {
+  if (room < (upper != 0U ? 3U : 2U) * EVENT_SIZE +
+                 (write_change != NULL ? CLOCK_SIZE : 0U)) {
     if (mask != 0U) {
       lost += lost != UINT32_MAX;
     }
@@ -108,6 +123,13 @@ write_after_loss(uint32_t upper, uint32_t event, uint32_t key) {
     uint32_t now = ftr_now();
     wr = put(mask, wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
     lost = 0U;
+    if (write_change != NULL) {
+      ftr_barrier();
+      ftr_rtt.up.wr = wr;
+      write_change();
+      wr = ftr_rtt.up.wr;
+      now = ftr_now();
+    }
     if (upper != 0U) {
       wr = put(mask, wr, now, upper);
     }
@@ -193,10 +215,57 @@ size_t ftr_read(void *dst, size_t size) {
 
 void ftr_stop(void) { ftr_info.mask = 0U; }
 
+static void write_clock(void) {
+  uint32_t mask = ftr_info.mask;
+  uint32_t wr = ftr_rtt.up.wr;
+  if (mask == 0U) {
+    return;
+  }
+#ifndef FTR_KEEP_LATEST
+  if (lost != 0U || ((ftr_rtt.up.rd - wr - 1U) & mask) < CLOCK_SIZE) {
+    lost += lost == 0U; /* the next event that fits also records the clock */
+    return;
+  }
+#endif
+  uint32_t now = ftr_now();
+  uint32_t clock_hz = ftr_info.clock_hz;
+  uint32_t event = EVENT_OLD_CLOCK;
+  for (uint32_t i = 0; i < 2U; i++) {
+    wr = put(mask, wr, now, EVENT_UPPER | clock_hz >> 16);
+    wr = put(mask, wr, now, event | (clock_hz & 0xFFFFU));
+    clock_hz = clock;
+    event = EVENT_NEW_CLOCK;
+  }
+  ftr_info.format = FTR_FORMAT_CLOCK;
+  ftr_info.clock_hz = changed_clock = clock;
+  write_change = NULL;
+  ftr_barrier();
+  ftr_rtt.up.wr = wr;
+}
+
+void ftr_clock(uint32_t clock_hz) {
+  FTR_ASSERT(clock_hz != 0U);
+  FTR_ASSERT(ftr_rtt.up.size >= 2U * CLOCK_SIZE);
+  FTR_ASSERT(ftr_may_record());
+  uint32_t key = ftr_lock();
+  uint32_t last = (ftr_rtt.up.wr - EVENT_SIZE) & (ftr_rtt.up.size - 1U);
+  ftr_clock_resume(ftr_rtt.up.buf[last / 4U]);
+  clock = clock_hz;
+  write_change = NULL;
+  if (clock_hz != ftr_info.clock_hz) {
+    write_change = write_clock;
+    write_clock();
+  }
+  ftr_unlock(key);
+}
+
 void ftr_start(void) {
   uint32_t key = ftr_lock();
   if (ftr_info.mask == 0U && ftr_info.magic != 0U && ftr_info.recovered == 0U) {
     ftr_info.mask = ftr_rtt.up.size - 1U;
+    if (write_change != NULL) {
+      write_change();
+    }
     ftr_write(EVENT_START);
   }
   ftr_unlock(key);
