@@ -93,6 +93,32 @@ static uint32_t put(uint32_t mask, uint32_t wr, uint32_t time, uint32_t event) {
   return next;
 }
 
+#ifndef FTR_KEEP_LATEST
+/* out of line, because it would make the normal case slower */
+static __attribute__((noinline, cold)) void
+write_after_loss(uint32_t upper, uint32_t event, uint32_t key) {
+  uint32_t mask = ftr_info.mask;
+  uint32_t wr = ftr_rtt.up.wr;
+  uint32_t room = (ftr_rtt.up.rd - wr - 1U) & mask;
+  if (room < (upper != 0U ? 3U : 2U) * EVENT_SIZE) {
+    if (mask != 0U) {
+      lost += lost != UINT32_MAX;
+    }
+  } else {
+    uint32_t now = ftr_now();
+    wr = put(mask, wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
+    lost = 0U;
+    if (upper != 0U) {
+      wr = put(mask, wr, now, upper);
+    }
+    wr = put(mask, wr, now, event);
+    ftr_barrier();
+    ftr_rtt.up.wr = wr;
+  }
+  ftr_unlock(key);
+}
+#endif
+
 /* upper is 0 except for 32-bit samples */
 FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
   FTR_ASSERT(ftr_may_record());
@@ -105,16 +131,15 @@ FTR_INLINE void write_event(uint32_t upper, uint32_t event) {
 #else
   uint32_t extra = upper != 0U ? EVENT_SIZE : 0U;
   uint32_t room = (ftr_rtt.up.rd - wr - 1U) & mask;
-  if (room < (lost != 0U ? 2U * EVENT_SIZE : EVENT_SIZE) + extra) {
+  if (room < EVENT_SIZE + extra) {
     if (mask != 0U) {
       lost += lost != UINT32_MAX;
     }
+  } else if (lost != 0U) {
+    write_after_loss(upper, event, key);
+    return;
   } else {
     uint32_t now = ftr_now();
-    if (lost != 0U) {
-      wr = put(mask, wr, now, EVENT_LOST | (lost < 0xFFFFU ? lost : 0xFFFFU));
-      lost = 0U;
-    }
 #endif
     if (upper != 0U) {
       wr = put(mask, wr, now, upper);

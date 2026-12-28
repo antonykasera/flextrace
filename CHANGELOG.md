@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An event takes 52 cycles on an STM32F103 instead of 60.
 - With `FTR_BASEPRI`, interrupts above a chosen priority stay enabled while an event is written. The longest latency of such an interrupt on an STM32F103 is 19 cycles instead of 58.
 - The Zephyr module has the option `CONFIG_FLEXTRACE_ZERO_LATENCY`, which keeps zero-latency interrupts enabled while an event is written.
 - `flextrace info` and `flextrace report` no longer fail on Windows if the output is redirected and a name contains characters outside the code page. These characters are printed as `?`.
