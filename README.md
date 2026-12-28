@@ -306,8 +306,9 @@ upper limits.
 | `ftr_value32(id, value)` | A sample, in the space of two events | A counter |
 
 `ftr_init(buf, size, clock_hz)` starts the trace. `clock_hz` is the frequency of
-the timestamps, which is the CPU clock with the DWT counter. IDs run from 0 to
-`FTR_ID_MAX` (15359).
+the timestamps, which is the CPU clock with the DWT counter. If it changes later,
+call `ftr_clock` as described in [Clock changes](#clock-changes). IDs run from 0
+to `FTR_ID_MAX` (15359).
 
 `ftr_isr_enter` goes at the start of an interrupt handler and `ftr_isr_exit` at
 the end. They read the exception number from the core and take no ID.
@@ -390,6 +391,33 @@ The DWT counter stops while the core sleeps in WFI on some devices.
 On a Cortex-M7 or M55 with the data cache enabled, the probe can read data that
 the cache has not written back. Place the buffer in non-cacheable memory, and
 set `FTR_SECTION` to a linker section in such memory.
+
+### Clock changes
+
+`ftr_clock(clock_hz)` records a new frequency of the timestamps. The application
+calls it right after the change, because the time between the two is converted
+with the old frequency:
+
+```c
+void run_at_8_mhz(void) {
+  set_cpu_clock(8000000);
+  ftr_clock(8000000);
+}
+```
+
+Perfetto and `flextrace report` then show correct times before and after the
+change. Perfetto also shows the frequency as a counter. The buffer must have at
+least 64 bytes.
+
+If the buffer is full, the change is recorded with the next event that fits. The
+time between the last event before the gap and this event is converted with the
+old frequency.
+
+With SysTick, mask interrupts from the change until `ftr_clock` returns. A new
+reload value restarts the SysTick period, and up to one period is missing from
+the timeline.
+
+`ftr_clock` has been tested on an STM32F103 and an STM32F405.
 
 ## Interrupt latency
 

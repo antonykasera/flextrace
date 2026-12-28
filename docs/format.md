@@ -23,7 +23,8 @@ little-endian 32-bit words.
 | 0x3C00 to 0x3CFF | Queues, 0x3C00 plus the queue number |
 | 0x3D00 to 0x3DFF | Tasks, 0x3D00 plus the task number |
 | 0x3E00 to 0x3FEF | Interrupts, 0x3E00 plus the exception number |
-| 0x3FF0 to 0x3FFE | Reserved |
+| 0x3FF0 to 0x3FFD | Reserved |
+| 0x3FFE | Clock changes |
 | 0x3FFF | Control records |
 
 A control record of kind 0 reports lost events. Its value is the number of
@@ -41,6 +42,21 @@ Control records of kind 2 hold the old name of a task or queue number that gets
 another name. The value of the first record is the event ID. Eight records with
 two characters per record follow. They form an entry of `ftr_task_names` or
 `ftr_queue_names`. The earlier records with this ID belong to the old name.
+
+## Clock changes
+
+Four records with the same timestamp hold the old and the new frequency of the
+timestamps in Hz:
+
+| Record | Kind | ID | Value |
+| --- | --- | --- | --- |
+| 1 | 3 | 0x3FFF | Upper 16 bits of the old frequency |
+| 2 | 2 | 0x3FFE | Lower 16 bits of the old frequency |
+| 3 | 3 | 0x3FFF | Upper 16 bits of the new frequency |
+| 4 | 1 | 0x3FFE | Lower 16 bits of the new frequency |
+
+If the buffer is full or the trace is stopped at the time of the change, the
+firmware writes the records before the next event that it records.
 
 ## Tasks
 
@@ -88,9 +104,9 @@ A `.ftr` file starts with a line of JSON.
 | Key | Content |
 | --- | --- |
 | `type` | `flextrace capture`, the first key in the file |
-| `format` | Version of the capture format, 4. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
+| `format` | Version of the capture format, 5. Version 4 has no clock changes, version 3 also has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
 | `flextrace` | Version of the tool that wrote the file |
-| `clock_hz` | Frequency of the timestamps in Hz |
+| `clock_hz` | Frequency of the timestamps in Hz. If the clock changed, the clock records hold the frequencies. |
 | `events` | List of objects with `id`, `name`, `unit`, `scale` and `type`. The type is `queue`, `semaphore`, `mutex` or empty. |
 | `program`, `core`, `recorded` | ELF file, target core, and date and time. Optional. |
 
@@ -124,8 +140,8 @@ if it returns true.
 | Word | Content |
 | --- | --- |
 | 0 | `FTRI` in ASCII |
-| 1 | Format version, 4, or 5 with `FTR_KEEP_LATEST`. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
-| 2 | Frequency of the timestamps in Hz |
+| 1 | Format version, 4, or 5 with `FTR_KEEP_LATEST`. After a clock change, it is 6, or 7 with `FTR_KEEP_LATEST`. Version 3 has no queues, version 2 also has no tasks, and version 1 also has no 32-bit samples. |
+| 2 | Frequency of the timestamps in Hz at the last event in the buffer |
 | 3 | Size of the buffer minus 1, or 0 while the trace is stopped. A debugger can write 0 to stop the trace. |
 | 4 | 1 if the events are from before the last reset, 0 otherwise |
 
@@ -155,7 +171,7 @@ fields:
 | Bytes | Content |
 | --- | --- |
 | 1 | Format version from `ftr_info` |
-| 4 | Frequency of the timestamps in Hz |
+| 4 | Frequency of the timestamps in Hz at the last event in the buffer |
 | 2 | Event ID of a task or queue, or 0 without a name |
 | 16 | Entry of `ftr_task_names` or `ftr_queue_names` |
 | 4 | Number of events in the buffer |
