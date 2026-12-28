@@ -6,7 +6,7 @@
 - Firmware that calls `ftr_clock()` has trace format 6, or 7 with `FTR_KEEP_LATEST`. The `flextrace` command must be updated to 0.6.0 to record this firmware.
 - `flextrace record` writes capture format 5. Older versions of the command cannot read these files.
 - An event takes 52 cycles on an STM32F103 instead of 60.
-- With `FTR_BASEPRI`, interrupts above a chosen priority stay enabled while an event is written. The longest latency of such an interrupt on an STM32F103 is 19 cycles instead of 58.
+- With `FTR_BASEPRI`, interrupts above a chosen priority stay enabled while an event is written. The longest latency of such an interrupt on an STM32F103 is 19 cycles instead of 55.
 - The Zephyr module has the option `CONFIG_FLEXTRACE_ZERO_LATENCY`, which keeps zero-latency interrupts enabled while an event is written.
 - `flextrace info` and `flextrace report` no longer fail on Windows if the output is redirected and a name contains characters outside the code page. These characters are printed as `?`.
 - On Windows, Ctrl-C stops the `flextrace` command while it waits for Perfetto to load the trace.

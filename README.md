@@ -448,11 +448,11 @@ interrupt recorded events.
 
 | Build | Shortest (cycles) | Longest (cycles) |
 | --- | --: | --: |
-| Default | 14 | 58 |
+| Default | 14 | 55 |
 | `FTR_BASEPRI` | 14 | 19 |
 
 The interrupt had the highest priority. With `FTR_BASEPRI`, an event takes up to
-5 cycles more in the main loop and 17 cycles more in an interrupt handler.
+5 cycles more in the main loop and 19 cycles more in an interrupt handler.
 
 ## FreeRTOS
 
@@ -505,8 +505,8 @@ control  9992    11.9     11.9     118.99  125.12            4.35         4.35
 Spans belong to the task that opened them. Their `Self %` does not include the
 time of other tasks, while their length and `Total %` do.
 
-With the header, a task switch takes 93 cycles more and making a task ready
-takes 54 more. This was measured with FreeRTOS V11.1.0 under the conditions in
+With the header, a task switch takes 85 cycles more and making a task ready
+takes 46 more. This was measured with FreeRTOS V11.1.0 under the conditions in
 [Performance](#performance). The task records add about 700 bytes of flash and
 310 bytes of RAM.
 
@@ -561,8 +561,8 @@ attempts to take an item. `xQueueReset` is recorded with FreeRTOS V11 or later.
 Stream buffers appear as the notifications that they send. The application must
 not call `vQueueSetQueueNumber`.
 
-With the option, adding an item takes 76 cycles more, taking one takes 78 more
-and a notification takes 69 more. This was measured with FreeRTOS V11.1.0 under
+With the option, adding an item takes 68 cycles more, taking one takes 70 more
+and a notification takes 61 more. This was measured with FreeRTOS V11.1.0 under
 the conditions in [Performance](#performance). The option adds 516 bytes of flash
 and 276 bytes of RAM to the example.
 
@@ -646,8 +646,8 @@ The module has been tested with Zephyr v4.5.0 on an STM32F103, and in QEMU for
 the Cortex-M3 and M33.
 
 On a clone of the STM32F103 at 72 MHz with six threads, a context switch takes
-about 270 cycles more than without tracing. A further thread adds up to 9
-cycles. Tracing takes 1.9 KB of flash, and 1.5 KB of RAM in addition to the
+about 250 cycles more than without tracing. A further thread adds about 9
+cycles. Tracing takes 2.1 KB of flash, and 1.5 KB of RAM in addition to the
 buffer. The figures include the callbacks of the kernel, and Zephyr was built
 with its default optimization for size.
 
@@ -658,8 +658,8 @@ The calls were timed on a clone of the STM32F103C8 at 72 MHz, built with
 
 | Build | Buffer | `ftr_begin`, `ftr_end`, `ftr_mark`, `ftr_value` (cycles) | `ftr_value32` (cycles) |
 | --- | --- | --: | --: |
-| Default | Has space | 60 | 77 |
-| Default | Full, the event is dropped | 46 | 51 |
+| Default | Has space | 52 | 74 |
+| Default | Full, the event is dropped | 40 | 47 |
 | `FTR_KEEP_LATEST` | Has space | 50 | 68 |
 | `FTR_KEEP_LATEST` | Full, the oldest event is replaced | 57 | 75 |
 
