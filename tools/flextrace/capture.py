@@ -46,7 +46,6 @@ def is_loss(event):
 
 
 def clock_records(time, clock):
-    """Return the records for a new frequency of the timestamps."""
     return struct.pack("<IIII", time, (VALUE << 14 | ID_CONTROL) << 16 | clock >> 16,
                        time, (BEGIN << 14 | ID_CLOCK) << 16 | clock & 0xFFFF)
 
@@ -132,8 +131,7 @@ class Capture:
     def records(self):
         """Yield (nanoseconds or None, unwrapped ticks, kind, id, value).
 
-        The ticks have the frequency self.clock. If the clock changes, the frequencies are
-        yielded as values of ID_CONTROL.
+        The values of ID_CONTROL are clock frequencies.
         """
         ticks, last, last_ns, upper = 0, None, None, None
         clock, changed_at, counted = self.first_clock, 0, 0

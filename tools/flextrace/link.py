@@ -87,7 +87,7 @@ class Packets:
         self.recovered = False
         self.waiting = 0  # events in the buffer when the recording started
         self.current = None  # frequency at the last event received
-        self.end = b""  # last record received
+        self.end = b""
         self.unsure = False  # true if a clock change can be among the lost events
         self.check = None  # (number of events sent, frequency after them)
         self.finished = False

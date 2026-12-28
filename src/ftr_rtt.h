@@ -47,12 +47,12 @@ typedef struct {
 #else
 #define FTR_FORMAT 4U
 #endif
-#define FTR_FORMAT_CLOCK (FTR_FORMAT + 2U) /* after a clock change */
+#define FTR_FORMAT_CLOCK (FTR_FORMAT + 2U)
 
 typedef struct {
   uint32_t magic;
   uint32_t format;
-  volatile uint32_t clock_hz; /* of the last event in the buffer */
+  volatile uint32_t clock_hz;
   uint32_t mask; /* buffer size - 1, or 0 while the trace is stopped */
   uint32_t recovered;
 } FTR_Info;

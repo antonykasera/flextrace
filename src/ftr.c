@@ -34,10 +34,9 @@ FTR_PROBE_DATA FTR_Info ftr_info;
 FTR_Names ftr_names[2];
 
 static uint32_t clock;
-/* set while a clock change is not recorded yet. The linker can drop write_clock
-   from programs that do not call ftr_clock. */
+/* The linker can drop write_clock if the program does not call ftr_clock. */
 static void (*write_change)(void);
-static FTR_KEPT_DATA uint32_t changed_clock; /* 0 without a clock change */
+static FTR_KEPT_DATA uint32_t changed_clock;
 
 #ifndef FTR_KEEP_LATEST
 static uint32_t lost;
@@ -108,7 +107,6 @@ static uint32_t put(uint32_t mask, uint32_t wr, uint32_t time, uint32_t event) {
 }
 
 #ifndef FTR_KEEP_LATEST
-/* out of line, because it would make the normal case slower */
 static __attribute__((noinline, cold)) void
 write_after_loss(uint32_t upper, uint32_t event, uint32_t key) {
   uint32_t mask = ftr_info.mask;
