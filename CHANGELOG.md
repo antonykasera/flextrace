@@ -1,6 +1,6 @@
 # flextrace changelog
 
-## Unreleased
+## v0.6.0 (2026-12-28)
 
 - `ftr_clock()` records a new frequency of the timestamps. Perfetto and `flextrace report` show correct times before and after the change.
 - Firmware that calls `ftr_clock()` has trace format 6, or 7 with `FTR_KEEP_LATEST`. The `flextrace` command must be updated to 0.6.0 to record this firmware.

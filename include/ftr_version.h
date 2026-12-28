@@ -12,11 +12,11 @@
 /** Major version. */
 #define FLEXTRACE_VERSION_MAJOR 0
 /** Minor version. */
-#define FLEXTRACE_VERSION_MINOR 5
+#define FLEXTRACE_VERSION_MINOR 6
 /** Patch version. */
-#define FLEXTRACE_VERSION_PATCH 1
+#define FLEXTRACE_VERSION_PATCH 0
 
 /** Version string, "MAJOR.MINOR.PATCH". */
-#define FLEXTRACE_VERSION "0.5.1"
+#define FLEXTRACE_VERSION "0.6.0"
 
 #endif /* FTR_VERSION_H */
